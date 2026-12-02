@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.5.4
+
 - Rollen und Truppen werden über Pop-ups im Benutzerbereich verwaltet; Rollen lassen sich direkt in der Sicherheitsstufenliste sortieren und löschen.
 - Die Dateiordner-Verwaltung ist als Pop-up im Admin-Bereich erreichbar; der bisherige Tab „Benutzer“ heißt nun „Admin“.
 - Buttons, Dropdowns und weitere Bedienelemente zeigen kurze, einheitliche Tooltips nach kurzem Hover; Mausklicks blenden sie nicht unmittelbar ein.
