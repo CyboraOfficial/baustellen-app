@@ -1801,17 +1801,17 @@ hr {
   display: flex;
   flex-direction: column;
   gap: var(--project-overview-space);
-  padding: var(--project-overview-space);
+  padding: 8px 12px var(--project-overview-space);
   margin-bottom: 0;
 }
 
 .sidebar-header-static.project-list-mode .header-bar {
-  gap: var(--project-overview-space);
+  gap: 6px;
   margin-bottom: 0;
 }
 
 .sidebar-header-static.project-list-mode .header-bar button {
-  padding: var(--project-overview-space);
+  padding: 7px 10px;
 }
 
 .sidebar-header-static.project-list-mode .filter-multi-toggle {

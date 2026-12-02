@@ -13,6 +13,7 @@
 - Die Felder im Aufmaß-Mastkopf bleiben in einer Zeile, zeigen ihre Bezeichnungen vollständig an, sind gleich hoch und benötigen keinen horizontalen Bildlauf.
 - Die Schaltfläche zum vollständigen Neuladen des Aufmaßes zeigt ein monochromes Rotationssymbol.
 - Die Tabs im Seitenkopf sind kompakter, damit mehr Platz für den Aufmaßbereich bleibt.
+- Die Navigationsbuttons im Seitenkopf sind in Übersicht und Baustellenansicht gleich groß und oben gleich ausgerichtet.
 
 ## 1.5.4
 
