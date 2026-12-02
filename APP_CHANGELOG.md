@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.5.5
+
 - Im Aufmaß lassen sich weitere Masten über die bekannte Anlagemaske hinzufügen; gemeinsame Mastdaten werden zum Masten-Tab übernommen und die Hinzufügen-Karte ist grün markiert.
 - Die Abstände zwischen Aufmaß-Mastkarten, Hinzufügen-Schaltfläche und Nachkalkulation sind vereinheitlicht; das quadratische Mastnummer-Badge und die Aktionsauswahl sind gleich hoch und passend beschriftet, die Löschen-Schaltfläche zeigt ein X.
 - Mastkarten, Mastnummer-Badges und die Aktionsstatistik kennzeichnen Montage blau, Demontage rot, Tausch lila und LK-/SiKa-Tausch gelb.
