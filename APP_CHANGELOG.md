@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Im Untermenü bei Montage, Tausch und Demontage lassen sich LK- und SiKa-Mengen für Montage, Demontage und Tausch erfassen.
+
 ## 1.5.6
 
 - Bei Montage, Demontage, Tausch und LK-/SiKa-Tausch gibt es ein eigenes Aufmaß-Dropdown mit zusätzlichen Feldern für Ausleger und Steckdosenanschlüsse.

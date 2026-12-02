@@ -7158,6 +7158,22 @@ const createProject = async () => {
                         <summary className="aufmass-sondersachen-summary">📦 Untermenü</summary>
                         <div className="aufmass-sondersachen-content">
                           <div className="aufmass-sondersachen-submenu-fields">
+                            {m.aktion !== LK_SIKA_TAUSCH_ACTION && (
+                              <>
+                                <span>LK montieren (Stk):</span>
+                                <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.lkMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'lkMontieren', e.target.value)} />
+                                <span>LK demontieren (Stk):</span>
+                                <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.lkDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'lkDemontieren', e.target.value)} />
+                                <span>LK tauschen (Stk):</span>
+                                <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.lkTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'lkTauschen', e.target.value)} />
+                                <span>SiKa montieren (Stk):</span>
+                                <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.sikaMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'sikaMontieren', e.target.value)} />
+                                <span>SiKa demontieren (Stk):</span>
+                                <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.sikaDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'sikaDemontieren', e.target.value)} />
+                                <span>SiKa tauschen (Stk):</span>
+                                <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.sikaTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'sikaTauschen', e.target.value)} />
+                              </>
+                            )}
                             <span>Ausleger montieren (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerMontieren', e.target.value)} />
                             <span>Ausleger demontieren (Stk):</span>
@@ -7341,7 +7357,6 @@ const createProject = async () => {
                         <span className="jsx-style-0c096866c7" >SiKa tauschen (Stk):</span>
                         <input type="number" className="mast-input-base jsx-style-a014a6fe58"  placeholder="0" value={m.sikaTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'sikaTauschen', e.target.value)} />
                       </div>
-
                     </>
                   )}
                 </div>
