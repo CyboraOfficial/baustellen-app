@@ -11,6 +11,8 @@ import { pb } from './pocketbase'; // Punkt-Schrägstrich bedeutet: im selben Or
 import imageCompression from 'browser-image-compression';
 import { buildProjectTemplate, LK_SIKA_TAUSCH_ACTION } from './projectTemplate.mjs';
 import { calculateKabelSummen } from './aufmassKabel.mjs';
+import MastBatchForm, { LEUCHTEN_DATA } from './MastBatchForm';
+import { addAufmassMasten, getMastSortKey, matchAufmassMasten, nextMastNumber, normalizeMastLabels, parseMastLabel, syncSharedMast, updateSharedMast } from './mastSync.mjs';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
 import GlobalTooltip from './GlobalTooltip';
 
@@ -542,6 +544,12 @@ const normalizeProjectType = (value) => String(value || "").trim().toLowerCase()
 const isKonzeptProjectType = (value) => normalizeProjectType(value) === "konzept";
 const isExcludedFromNachkalk = (type) => EXCLUDED_NACHKALK_TYPES.has(normalizeProjectType(type));
 const isMontageRelatedAction = (action) => normalizeProjectType(action) === "montage";
+const getMastActionColorClass = (action) => {
+  if (action === LK_SIKA_TAUSCH_ACTION) return "mast-action-lk-tausch";
+  if (action === "Demontage") return "mast-action-demontage";
+  if (action === "Tausch") return "mast-action-tausch";
+  return "mast-action-montage";
+};
 
 const getMastHeightBucket = (heightValue) => {
   const height = parseNumberInput(heightValue);
@@ -1597,7 +1605,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const mapRef = useRef(null);
   const sidebarScrollAreaRef = useRef(null);
-  const [batchAktion, setBatchAktion] = useState('Tausch');
+  const aufmassAddButtonRef = useRef(null);
+  const [aufmassMastDialogOpen, setAufmassMastDialogOpen] = useState(false);
 
   const [selectedProject, setSelectedProject] = useState(null);
   const selectedProjectRef = useRef(null);
@@ -1820,6 +1829,7 @@ export default function App() {
   };
 
   const closeAppWindows = () => {
+    setAufmassMastDialogOpen(false);
     setSettingsOpen(false);
     setChangelogOpen(false);
     setChartDetailOpen(false);
@@ -2119,12 +2129,17 @@ const guardBzp = (fn) => (...args) => {
   return fn(...args);
 };
 const activeTabLocked = mode === "detail" && ["Allgemein", "Masten", "Aufmaß", "Abrechnung"].includes(activeTab) && !canEditTab(activeTab);
+const canEditSharedMastData = mode === "create" || (canEditTab("Aufmaß") && canEditTab("Masten"));
 
 useEffect(() => {
   if (user && visibleTabs.length > 0 && !visibleTabs.includes(activeTab)) {
     setActiveTab(visibleTabs[0]);
   }
 }, [user, rolePerms, activeTab]);
+
+useEffect(() => {
+  setAufmassMastDialogOpen(false);
+}, [activeTab, mode, selectedProject?.id]);
 
 const updateMast = (index, field, value) => {
   setForm(prev => {
@@ -2133,108 +2148,6 @@ const updateMast = (index, field, value) => {
     newMasten[index] = { ...newMasten[index], [field]: value };
     return { ...prev, masten: newMasten };
   });
-};
-
-const parseMastLabel = (label) => {
-  const normalizedLabel = String(label || "").trim();
-  const match = normalizedLabel.match(/^(?:Mast\s*)?(\d+)([a-z]*)$/i);
-
-  if (!match) {
-    return { number: null, suffix: "" };
-  }
-
-  return {
-    number: Number(match[1]),
-    suffix: (match[2] || "").toLowerCase()
-  };
-};
-
-const mastSuffixToIndex = (suffix) => {
-  if (!suffix) return 0;
-
-  return suffix.split("").reduce((acc, char) => {
-    const charIndex = char.toLowerCase().charCodeAt(0) - 96;
-    if (charIndex < 1 || charIndex > 26) return acc;
-    return acc * 26 + charIndex;
-  }, 0);
-};
-
-const mastIndexToSuffix = (index) => {
-  if (index <= 0) return "";
-
-  let remaining = index;
-  let suffix = "";
-
-  while (remaining > 0) {
-    remaining -= 1;
-    suffix = String.fromCharCode(97 + (remaining % 26)) + suffix;
-    remaining = Math.floor(remaining / 26);
-  }
-
-  return suffix;
-};
-
-const getMastSortKey = (label, fallbackIndex = 0) => {
-  const parsed = parseMastLabel(label);
-
-  return {
-    number: parsed.number ?? fallbackIndex,
-    suffixIndex: mastSuffixToIndex(parsed.suffix)
-  };
-};
-
-const normalizeMastLabels = (masten = []) => {
-  const entries = masten.map((m, index) => {
-    const parsed = parseMastLabel(m?.mastLabel);
-
-    return {
-      mast: m,
-      originalIndex: index,
-      number: parsed.number,
-      suffix: parsed.suffix
-    };
-  });
-
-  const usedNumbers = new Set(entries.map((entry) => entry.number).filter((number) => Number.isFinite(number) && number > 0));
-  let nextNumber = 1;
-
-  const allocateNumber = () => {
-    while (usedNumbers.has(nextNumber)) {
-      nextNumber += 1;
-    }
-
-    const allocated = nextNumber;
-    usedNumbers.add(allocated);
-    nextNumber += 1;
-    return allocated;
-  };
-
-  const groupedEntries = new Map();
-
-  entries.forEach((entry) => {
-    const baseNumber = entry.number && entry.number > 0 ? entry.number : allocateNumber();
-
-    if (!groupedEntries.has(baseNumber)) {
-      groupedEntries.set(baseNumber, []);
-    }
-
-    groupedEntries.get(baseNumber).push({ ...entry, baseNumber });
-  });
-
-  return Array.from(groupedEntries.entries())
-    .sort(([numberA], [numberB]) => numberA - numberB)
-    .flatMap(([baseNumber, group]) => {
-      const sortedGroup = [...group].sort((a, b) => a.originalIndex - b.originalIndex);
-
-      return sortedGroup.map((entry, index) => {
-        const suffix = sortedGroup.length === 1 ? entry.suffix : mastIndexToSuffix(index);
-
-        return {
-          ...entry.mast,
-          mastLabel: suffix ? `Mast ${baseNumber}${suffix}` : `Mast ${baseNumber}`
-        };
-      });
-    });
 };
 
 const findOriginalIndexByMast = (list = [], mast) => {
@@ -2259,7 +2172,7 @@ const generiereAufmassDaten = (masten) => {
 
       // MAPPING DER HÖHEN
       // Wenn lphNeu vorhanden ist, nimm das, sonst lphAlt
-      lichtpunkthoehe: m.lphNeu || m.lphAlt || "",
+      lichtpunkthoehe: m.aktion === "Demontage" ? (m.lphAlt || "") : (m.lphNeu || m.lphAlt || ""),
       lichtpunkthoeheNeu: m.lphNeu || "",
 
       // MAPPING DER TYPEN (Falls du die auch im Aufmaß brauchst)
@@ -2345,6 +2258,41 @@ const resetAufmassVonMasten = async () => {
 
   setAufmassRefreshKey(prev => prev + 1);
   console.log("✅ Aufmaß wurde komplett neu generiert.");
+};
+
+const addBatchMasten = async (neueMasten, fromAufmass) => {
+  if (fromAufmass && !canEditSharedMastData) {
+    setAlertToast({ show: true, message: "Zum Hinzufügen sind Bearbeitungsrechte für Aufmaß und Masten erforderlich." });
+    return false;
+  }
+  const existing = [...(form.masten || []), ...(fromAufmass ? (form.aufmass?.masten || []) : [])];
+  const seen = new Set(existing.map((mast) => parseMastLabel(mast?.mastLabel).number));
+  const duplicates = new Set();
+  neueMasten.forEach((mast) => {
+    const number = parseMastLabel(mast.mastLabel).number;
+    if (seen.has(number)) duplicates.add(number);
+    seen.add(number);
+  });
+  if (duplicates.size) {
+    const duplicateList = [...duplicates].sort((a, b) => a - b).join(", ");
+    const message = duplicates.size === 1
+      ? `Für Mast ${duplicateList} existiert bereits ein Eintrag. Möchtest du ihn trotzdem hinzufügen? Er wird dann als ${duplicateList}a, ${duplicateList}b usw. angelegt.`
+      : `Für die Masten ${duplicateList} existieren bereits Einträge. Möchtest du sie trotzdem hinzufügen? Sie werden dann mit a/b-Suffixen angelegt.`;
+    if (!await requestAppConfirmation(message, "Doppelte Mastnummern", selectedProject?.id || null)) return false;
+  }
+  setForm((prev) => {
+    if (!fromAufmass) return { ...prev, masten: normalizeMastLabels([...(prev.masten || []), ...neueMasten]) };
+    const aufmass = prev.aufmass || DEFAULT_AUFMASS;
+    const updated = addAufmassMasten(prev.masten || [], aufmass.masten || [], neueMasten, generiereAufmassDaten);
+    return { ...prev, masten: updated.masten, aufmass: { ...aufmass, masten: updated.aufmassMasten } };
+  });
+  setToast(`✅ ${neueMasten.length} ${neueMasten.length === 1 ? "Mast" : "Masten"} hinzugefügt`);
+  scheduleToastDismiss(2500);
+  if (fromAufmass) {
+    setAufmassMastDialogOpen(false);
+    aufmassAddButtonRef.current?.focus();
+  }
+  return true;
 };
 
 const addLeuchte = (mastIndex) => {
@@ -3490,6 +3438,10 @@ const sanitizeAufmassNumber = (value) => {
 
 const updateAufmass = (index, field, value) => {
   const safeValue = sanitizeAufmassNumber(value);
+  if (updateSharedMast({}, field, safeValue) && !canEditSharedMastData) {
+    setAlertToast({ show: true, message: "Für gemeinsame Mastdaten sind Bearbeitungsrechte für Aufmaß und Masten erforderlich." });
+    return;
+  }
   setForm(prev => {
     // Sicherstellen, dass die Struktur existiert
     const aktuellesAufmass = prev.aufmass || DEFAULT_AUFMASS;
@@ -3511,8 +3463,18 @@ const updateAufmass = (index, field, value) => {
       neueMasten[index] = { ...aktuellerMast, [field]: safeValue };
     }
 
+    const sharedChanges = updateSharedMast(aktuellerMast, field, safeValue);
+    const masten = syncSharedMast(aktuellerMast, field, safeValue, aktuellesAufmass.masten || [], prev.masten || [], index);
+    if (field === "lichtpunkthoehe" && sharedChanges) {
+      neueMasten[index] = { ...neueMasten[index], ...sharedChanges };
+    } else if (field === "aktion" && (safeValue === "Montage" || safeValue === "Demontage")) {
+      const height = safeValue === "Demontage" ? aktuellerMast.lphAlt : aktuellerMast.lphNeu;
+      if (height !== undefined && height !== "") neueMasten[index].lichtpunkthoehe = height;
+    }
+
     return {
       ...prev,
+      masten,
       aufmass: {
         ...aktuellesAufmass,
         masten: neueMasten
@@ -5753,6 +5715,9 @@ const createProject = async () => {
 
   // Prüfe: Ist der Tab korrekt UND sind wir in der Detailansicht (Projekt offen)?
   const isWideLayout = (activeTab === "Aufmaß" || activeTab === "Abrechnung" || activeTab === "Dateien") && !!selectedProject;
+  const aufmassMastLinks = activeTab === "Aufmaß"
+    ? matchAufmassMasten(form.aufmass?.masten || [], form.masten || [])
+    : [];
   const kabelSummen = calculateKabelSummen(form.aufmass?.masten);
   const dialogRelatedProject = appDialog?.relatedProjectId
     ? projects.find((project) => project.id === appDialog.relatedProjectId)
@@ -6518,13 +6483,6 @@ const createProject = async () => {
       const baseEstimatedDurationLabel = formatWorkDaysLabel(estimatedFullDays);
       const actualWorkDaysValue = form.aufmass?.allgemein?.tatsaechlicheWerktage || "";
       const calibrationSampleCount = historicalTimeCalibration.sampleCount;
-      const LEUCHTEN_DATA = {
-        "Trilux Cuvia 40": 2600,
-        "Trilux Cuvia 60": 2600,
-        "Trilux 9821": 2600,
-        "Trilux 9701": 4600
-      };
-
       return (
         <>
         {/* --- NEU: STATISTIK ÜBERSICHT --- */}
@@ -6573,169 +6531,9 @@ const createProject = async () => {
             </div>
           )}
 
-          {/* --- MASSENANLAGE TOOLBAR --- */}
-          <div className="batch-bar jsx-style-c7cc6121bb" >
-
-  <div className="field-group">
-    <span className="field-label jsx-style-c38c2c413d" >Mast Nr. (z.B. 1, 2, 5-8)</span>
-    <input type="text" id="batch-ids" defaultValue="" placeholder="1, 2, 5-8" className="mast-input-base jsx-style-9c4ffdcd37"  />
-  </div>
-
-  <div className="field-group">
-    <span className="field-label jsx-style-c38c2c413d" >Aktion</span>
-    <select id="batch-aktion" className="mast-input-base jsx-style-a7fd078f69"  value={batchAktion} onChange={(e) => setBatchAktion(e.target.value)}>
-      <option value="Tausch">Tausch</option>
-      <option value="Montage">Montage</option>
-      <option value="Demontage">Demontage</option>
-      <option value={LK_SIKA_TAUSCH_ACTION}>{LK_SIKA_TAUSCH_ACTION}</option>
-    </select>
-  </div>
-
-  {/* ALT-FELDER */}
-  {(batchAktion === "Tausch" || batchAktion === "Demontage") && (
-    <div id="batch-alt-fields" className="jsx-style-f58a09f497" >
-      <div className="field-group">
-        <span className="field-label jsx-style-5347e5807e" >Mast Art Alt</span>
-        <select id="batch-masttyp-alt" className="mast-input-base jsx-style-fccc6ec716" >
-          <option value="Gerade">Gerade</option>
-          <option value="Gebogen">Gebogen</option>
-        </select>
-      </div>
-      <div className="field-group">
-        <span className="field-label jsx-style-5347e5807e" >LPH Alt</span>
-        <input id="batch-lph-alt" defaultValue="4,5" className="mast-input-base jsx-style-10af4b774b"  />
-      </div>
-    </div>
-  )}
-
-  {/* NEU-FELDER */}
-  {(batchAktion === "Tausch" || batchAktion === "Montage" || batchAktion === LK_SIKA_TAUSCH_ACTION) && (
-    <div id="batch-neu-fields" className="jsx-style-636aff0c26" >
-      {batchAktion !== LK_SIKA_TAUSCH_ACTION && (
-        <div className="field-group">
-          <span className="field-label jsx-style-b40384491d" >Mast Art Neu</span>
-          <select id="batch-masttyp-neu" className="mast-input-base jsx-style-fccc6ec716" >
-            <option value="Gerade">Gerade</option>
-            <option value="Gebogen">Gebogen</option>
-          </select>
-        </div>
-      )}
-      <div className="field-group jsx-style-dd2eaf0167" >
-        <span className="field-label jsx-style-b40384491d" >Leuchte *</span>
-        <select id="batch-neu" className="mast-input-base jsx-style-7d98474860"  onChange={(e) => {
-          const val = e.target.value;
-          const lm = LEUCHTEN_DATA[val];
-          const customInput = document.getElementById('batch-neu-custom');
-          const lumenInput = document.getElementById('batch-lumen-neu');
-          if (val === "CUSTOM") {
-            customInput.style.display = 'block';
-            lumenInput.value = "";
-          } else {
-            customInput.style.display = 'none';
-            if(lm) lumenInput.value = lm;
-          }
-        }}>
-          <option value="">Wählen...</option>
-          {Object.keys(LEUCHTEN_DATA).map(t => <option key={t} value={t}>{t}</option>)}
-          <option value="CUSTOM" className="jsx-style-22f7267e1e" >— Sonstiges (Freitext) —</option>
-        </select>
-        <input type="text" id="batch-neu-custom" placeholder="Eigene Leuchte..." className="mast-input-base jsx-style-5c77d2fa15"  />
-      </div>
-      {batchAktion !== LK_SIKA_TAUSCH_ACTION && (
-        <div className="field-group">
-          <span className="field-label jsx-style-b40384491d" >LPH Neu</span>
-          <input id="batch-lph-neu" defaultValue="6" className="mast-input-base jsx-style-10af4b774b"  />
-        </div>
-      )}
-      <div className="field-group">
-        <span className="field-label jsx-style-b40384491d" >Lumen</span>
-        <input type="number" id="batch-lumen-neu" defaultValue="2600" className="mast-input-base jsx-style-a774bc6da1"  />
-      </div>
-    </div>
-  )}
-
-  <button
-    className="jsx-style-66706459a6"
-    onClick={async () => {
-      const batchIdsInput = document.getElementById('batch-ids');
-      const rawInput = batchIdsInput?.value || "";
-
-      if (!rawInput.trim()) {
-        setAlertToast({ show: true, message: "Bitte Mastnummern eingeben!" });
-        return;
-      }
-
-      // Parser-Funktion für Nummern und Bereiche
-      const parseMastInput = (str) => {
-        const nums = [];
-        str.split(',').forEach(part => {
-          if (part.includes('-')) {
-            const [start, end] = part.split('-').map(Number);
-            for (let i = start; i <= end; i++) nums.push(i);
-          } else if (part.trim()) {
-            nums.push(Number(part.trim()));
-          }
-        });
-        return nums;
-      };
-
-      const mastNumbers = parseMastInput(rawInput);
-
-      const existingMastNumbers = new Set(
-        (form.masten || [])
-          .map((mast) => parseMastLabel(mast?.mastLabel).number)
-          .filter((number) => Number.isFinite(number) && number > 0)
-      );
-
-      const duplicateMastNumbers = Array.from(new Set(
-        mastNumbers.filter((number) => existingMastNumbers.has(number))
-      )).sort((a, b) => a - b);
-
-      if (duplicateMastNumbers.length > 0) {
-        const duplicateList = duplicateMastNumbers.join(", ");
-        const confirmMessage = duplicateMastNumbers.length === 1
-          ? `Für Mast ${duplicateList} existiert bereits ein Eintrag. Möchtest du ihn trotzdem hinzufügen? Er wird dann als ${duplicateList}a, ${duplicateList}b usw. angelegt.`
-          : `Für die Masten ${duplicateList} existieren bereits Einträge. Möchtest du sie trotzdem hinzufügen? Sie werden dann mit a/b-Suffixen angelegt.`;
-
-        if (!await requestAppConfirmation(confirmMessage, "Doppelte Mastnummern", selectedProject?.id || null)) {
-          return;
-        }
-      }
-
-      let selectedLeuchte = "";
-      if (batchAktion !== "Demontage") {
-        const dropDownValue = document.getElementById('batch-neu').value;
-        selectedLeuchte = dropDownValue === "CUSTOM" ? document.getElementById('batch-neu-custom').value.trim() : dropDownValue;
-        if (!selectedLeuchte) {
-          setAlertToast({ show: true, message: "Bitte Leuchte auswählen!" });
-          return;
-        }
-      }
-
-      // Erstelle das Array der neuen Objekte
-      const neueMasten = mastNumbers.map(num => ({
-        id: crypto.randomUUID(), // Eindeutige ID für React-Stabilität
-        mastLabel: `Mast ${num}`, // Fester Name
-        aktion: batchAktion,
-        mastTypAlt: (batchAktion === "Tausch" || batchAktion === "Demontage") ? document.getElementById('batch-masttyp-alt').value : "",
-        lphAlt: (batchAktion === "Tausch" || batchAktion === "Demontage") ? document.getElementById('batch-lph-alt').value : "",
-        mastTypNeu: (batchAktion === "Tausch" || batchAktion === "Montage") ? document.getElementById('batch-masttyp-neu').value : "",
-        lphNeu: (batchAktion === "Tausch" || batchAktion === "Montage") ? document.getElementById('batch-lph-neu').value : "",
-        leuchten: batchAktion !== "Demontage" ? [{ typ: selectedLeuchte, lumen: document.getElementById('batch-lumen-neu').value }] : []
-      }));
-
-      setForm(prev => ({ ...prev, masten: normalizeMastLabels([...(prev.masten || []), ...neueMasten]) }));
-      setToast(`✅ ${neueMasten.length} ${neueMasten.length === 1 ? "Mast" : "Masten"} hinzugefügt`);
-      scheduleToastDismiss(2500);
-
-      if (batchIdsInput) {
-        batchIdsInput.value = "";
-      }
-    }}
-  >
-    + Hinzufügen
-  </button>
-</div>
+          <MastBatchForm
+            onAdd={(masten) => addBatchMasten(masten, false)}
+          />
 
           {/* --- MASTEN LISTE --- */}
           <div className="jsx-style-89e7d1f47b" >
@@ -6762,7 +6560,7 @@ const createProject = async () => {
                 const isCustomLeuchte = currentTyp && !LEUCHTEN_DATA[currentTyp] && currentTyp !== "";
 
                 return (
-                  <div key={m.id || `mast-${displayNum || index + 1}-${index}`} className="mast-card">
+                  <div key={m.id || `mast-${displayNum || index + 1}-${index}`} className={`mast-card ${getMastActionColorClass(m.aktion)}`}>
                     {/* HEADER */}
                     <div className="mast-header">
                       <div className="field-group">
@@ -6786,12 +6584,16 @@ const createProject = async () => {
                       </div>
 
                       <div className="header-actions jsx-style-9863aa714c" >
-                        <button className="jsx-style-3c3439eaf6"  onClick={() => {
-                          const n = [...form.masten];
-                          n.splice(originalIndex, 1);
-                          setForm(prev => ({ ...prev, masten: n }));
-                        }}>
-                          🗑️
+                        <button
+                          className="jsx-style-3c3439eaf6"
+                          aria-label="Mast löschen"
+                          onClick={() => {
+                            const n = [...form.masten];
+                            n.splice(originalIndex, 1);
+                            setForm(prev => ({ ...prev, masten: n }));
+                          }}
+                        >
+                          ×
                         </button>
                       </div>
                     </div>
@@ -6818,7 +6620,7 @@ const createProject = async () => {
 
                 {/* PLANUNG (NEU) */}
                 {(m.aktion === "Tausch" || m.aktion === "Montage" || m.aktion === LK_SIKA_TAUSCH_ACTION) && (
-                  <div className="neu-section">
+                  <div className={`neu-section ${getMastActionColorClass(m.aktion)}`}>
                     <span className="jsx-style-c07913b3d2" >NEUE INSTALLATION (NEU)</span>
                     <div className="jsx-style-0b6eb6d416" >
                       {m.aktion !== LK_SIKA_TAUSCH_ACTION && (
@@ -6938,19 +6740,6 @@ const createProject = async () => {
         />
       </div>
 
-      <label className="ans-toggle" title="Bei Anschluss unter 1m automatisch 1m Graben ANS + 1 St Montagegrube ANS ansetzen">
-        <input
-          type="checkbox"
-          className="ans-toggle-input"
-          checked={!!form.aufmass?.allgemein?.ansMindestansatzBeiUnter1m}
-          onChange={(e) => updateAufmassAllgemein('ansMindestansatzBeiUnter1m', e.target.checked)}
-        />
-        <span className="ans-toggle-track" aria-hidden="true">
-          <span className="ans-toggle-thumb" />
-        </span>
-        <span className="ans-toggle-label">ANS Montagegrube unter 1m</span>
-      </label>
-
       <div className="aufmass-date-field">
         <span className="aufmass-section-title">📏 Einmessung weggeschickt:</span>
         <div className="aufmass-date-controls">
@@ -7025,7 +6814,7 @@ const createProject = async () => {
         className="aufmass-danger-btn"
         onClick={resetAufmassVonMasten}
       >
-        <span>🗑️ Aufmaß komplett neu laden</span>
+        <span>↻ Aufmaß komplett neu laden</span>
       </button>
 
       <details className="aufmass-summen-details">
@@ -7109,6 +6898,7 @@ const createProject = async () => {
         })
         .map((m, index) => {
           const originalIndex = findOriginalIndexByMast(form.aufmass.masten, m);
+          const matchedMastIndex = aufmassMastLinks[originalIndex];
           const displayNum = (() => {
             const parsed = parseMastLabel(m.mastLabel);
             if (parsed.number) return `${parsed.number}${parsed.suffix || ""}`;
@@ -7116,7 +6906,7 @@ const createProject = async () => {
           })();
 
           return (
-            <div key={m.id || `aufmass-mast-${index + 1}`} className="aufmass-mast-card">
+            <div key={m.id || `aufmass-mast-${index + 1}`} className={`aufmass-mast-card ${getMastActionColorClass(m.aktion || "Montage")}`}>
               <div className="aufmass-card-header jsx-style-1878ea9f32" >
 
                 <div className="aufmass-badge-container jsx-style-50a4752d45" >
@@ -7129,6 +6919,8 @@ const createProject = async () => {
                     className="mast-input-base jsx-style-500e41f06d"
 
                     value={m.aktion || "Montage"}
+                    disabled={!canEditSharedMastData}
+                    title={!canEditSharedMastData ? "Bearbeitungsrechte für Aufmaß und Masten erforderlich" : undefined}
                     onChange={(e) => updateAufmass(originalIndex, 'aktion', e.target.value)}
                   >
                     <option value="Montage">Montage</option>
@@ -7146,6 +6938,7 @@ const createProject = async () => {
                       className="mast-input-base jsx-style-dee6993130"
 
                       value={m.lichtpunkthoehe || ""}
+                      disabled={!canEditSharedMastData}
                       onChange={(e) => updateAufmass(originalIndex, 'lichtpunkthoehe', e.target.value)}
                     />
 
@@ -7153,6 +6946,7 @@ const createProject = async () => {
                         className="mast-input-base jsx-style-0b688c1f45"
 
                         value={m.aktion === "Demontage" ? (m.mastTypAlt || "Gerade") : (m.mastTypNeu || "Gerade")}
+                        disabled={!canEditSharedMastData}
                         onChange={(e) => updateAufmass(originalIndex, m.aktion === "Demontage" ? 'mastTypAlt' : 'mastTypNeu', e.target.value)}
                     >
                         <option value="Gerade">Gerade</option>
@@ -7178,8 +6972,8 @@ const createProject = async () => {
 
                     <div className="aufmass-flex-center jsx-style-31c6d8dda0" >
                       <span className="jsx-style-ce4e2e3fde" >Alt:</span>
-                      <input type="text" className="mast-input-base jsx-style-00208b2145"  value={m.lphAlt || ""} onChange={(e) => updateAufmass(originalIndex, 'lphAlt', e.target.value)} />
-                      <select className="mast-input-base jsx-style-a82a801ed0"  value={m.mastTypAlt || "Gerade"} onChange={(e) => updateAufmass(originalIndex, 'mastTypAlt', e.target.value)}>
+                      <input type="text" className="mast-input-base jsx-style-00208b2145" disabled={!canEditSharedMastData} value={m.lphAlt || ""} onChange={(e) => updateAufmass(originalIndex, 'lphAlt', e.target.value)} />
+                      <select className="mast-input-base jsx-style-a82a801ed0" disabled={!canEditSharedMastData} value={m.mastTypAlt || "Gerade"} onChange={(e) => updateAufmass(originalIndex, 'mastTypAlt', e.target.value)}>
                         <option value="Gerade">Gerade</option>
                         <option value="Gebogen">Gebogen</option>
                       </select>
@@ -7187,8 +6981,8 @@ const createProject = async () => {
 
                     <div className="aufmass-flex-center jsx-style-31c6d8dda0" >
                       <span className="jsx-style-ce4e2e3fde" >Neu:</span>
-                      <input type="text" className="mast-input-base jsx-style-00208b2145"  value={m.lphNeu || ""} onChange={(e) => updateAufmass(originalIndex, 'lphNeu', e.target.value)} />
-                      <select className="mast-input-base jsx-style-a82a801ed0"  value={m.mastTypNeu || "Gerade"} onChange={(e) => updateAufmass(originalIndex, 'mastTypNeu', e.target.value)}>
+                      <input type="text" className="mast-input-base jsx-style-00208b2145" disabled={!canEditSharedMastData} value={m.lphNeu || ""} onChange={(e) => updateAufmass(originalIndex, 'lphNeu', e.target.value)} />
+                      <select className="mast-input-base jsx-style-a82a801ed0" disabled={!canEditSharedMastData} value={m.mastTypNeu || "Gerade"} onChange={(e) => updateAufmass(originalIndex, 'mastTypNeu', e.target.value)}>
                         <option value="Gerade">Gerade</option>
                         <option value="Gebogen">Gebogen</option>
                       </select>
@@ -7210,6 +7004,10 @@ const createProject = async () => {
                   </div>
                 )}
               </div>
+
+              {matchedMastIndex < 0 && (
+                <div className="aufmass-sync-warning">Kein eindeutig zugeordneter Mast im Masten-Tab: Änderungen bleiben nur im Aufmaß.</div>
+              )}
 
               {/* ZEILE 2: CORE WORKFLOWS */}
               <div className="aufmass-grid-2col">
@@ -7499,12 +7297,6 @@ const createProject = async () => {
                   )}
 
                   {m.aktion === LK_SIKA_TAUSCH_ACTION && (
-                    <div className="aufmass-flex-center jsx-style-14273ac809" >
-                      <span className="jsx-style-295bb603bd" >LK / SiKa Tausch</span>
-                    </div>
-                  )}
-
-                  {m.aktion === LK_SIKA_TAUSCH_ACTION && (
                     <>
                       <div className="aufmass-row-justify">
                         <span className="jsx-style-0c096866c7" >LK montieren (Stk):</span>
@@ -7595,6 +7387,58 @@ const createProject = async () => {
       <div className="jsx-style-8b82af4b56" >
         <p className="jsx-style-c38c2c413d" >Warte auf Masten...</p>
       </div>
+    )}
+
+    <div className="aufmass-mast-card aufmass-add-card">
+      <button
+        ref={aufmassAddButtonRef}
+        type="button"
+        className="aufmass-add-button"
+        disabled={!canEditSharedMastData}
+        onClick={() => setAufmassMastDialogOpen(true)}
+      >
+        + Weitere Masten hinzufügen
+      </button>
+      {!canEditSharedMastData && <span>Bearbeitungsrechte für Aufmaß und Masten erforderlich.</span>}
+    </div>
+
+    {aufmassMastDialogOpen && canEditSharedMastData && createPortal(
+      <div className="app-dialog-backdrop aufmass-mast-dialog-backdrop" onClick={() => { setAufmassMastDialogOpen(false); aufmassAddButtonRef.current?.focus(); }}>
+        <section
+          className="app-dialog aufmass-mast-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="aufmass-mast-dialog-title"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              setAufmassMastDialogOpen(false);
+              aufmassAddButtonRef.current?.focus();
+            } else if (event.key === "Tab") {
+              const focusable = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')];
+              if (focusable.length && event.shiftKey && document.activeElement === focusable[0]) {
+                event.preventDefault();
+                focusable[focusable.length - 1].focus();
+              } else if (focusable.length && !event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+                event.preventDefault();
+                focusable[0].focus();
+              }
+            }
+          }}
+        >
+          <div className="aufmass-mast-dialog-header">
+            <h2 id="aufmass-mast-dialog-title">Masten hinzufügen</h2>
+            <button type="button" className="app-dialog-button app-dialog-button-secondary" onClick={() => { setAufmassMastDialogOpen(false); aufmassAddButtonRef.current?.focus(); }}>Schließen</button>
+          </div>
+          <MastBatchForm
+            initialNumbers={String(nextMastNumber(form.masten || [], form.aufmass?.masten || []))}
+            autoFocus
+            onAdd={(masten) => addBatchMasten(masten, true)}
+          />
+        </section>
+      </div>,
+      document.getElementById("root")
     )}
 
     <div className="jsx-style-c5a03beee0" >

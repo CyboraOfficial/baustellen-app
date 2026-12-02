@@ -1787,14 +1787,14 @@ hr {
     background-color: var(--ui-color-white);
     position: relative;
     z-index: 10;
-    padding: 15px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--ui-color-f0f0f0); /* Eine feine Linie ist klarer als Schatten */
     flex-shrink: 0;
 
     /* Nur Schatten nach UNTEN, nicht um den Text herum */
     box-shadow: 0 10px 15px -10px var(--ui-color-rgb-00d26aef);
 
-    margin-bottom: 7.5px;
+    margin-bottom: 4px;
 }
 
 .sidebar-header-static.project-list-mode {
@@ -1933,7 +1933,7 @@ hr {
 
 .mast-header {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 10px;
   margin-bottom: 2px;
   padding-bottom: 10px;
@@ -1955,6 +1955,10 @@ hr {
   margin-bottom: 5px;
   border-left: 4px solid var(--ui-color-blue-500);
 }
+
+.neu-section.mast-action-montage { border-left-color: var(--ui-color-blue-500); }
+.neu-section.mast-action-tausch { border-left-color: var(--ui-color-purple-500); }
+.neu-section.mast-action-lk-tausch { border-left-color: var(--ui-color-amber-400); }
 
 .section-title {
   font-size: var(--ui-font-size-xs);
@@ -1987,6 +1991,11 @@ hr {
   justify-content: center;
   border-radius: 6px;
   font-weight: bold;
+}
+
+.mast-header .field-group > select.mast-input-base {
+  height: 37px !important;
+  margin: 0;
 }
 
 .header-actions {
@@ -2049,9 +2058,9 @@ hr {
 }
 
 /* Farbakzente für die verschiedenen Status */
-.stat-montage { border-bottom: 4px solid var(--ui-color-green-500); }
+.stat-montage { border-bottom: 4px solid var(--ui-color-blue-500); }
 .stat-demontage { border-bottom: 4px solid var(--ui-color-ef4444); }
-.stat-tausch { border-bottom: 4px solid var(--ui-color-blue-500); }
+.stat-tausch { border-bottom: 4px solid var(--ui-color-purple-500); }
 
 .aufmass-section {
   background: var(--ui-color-slate-100);
@@ -2339,9 +2348,70 @@ textarea.aufmass-autogrow {
   background: var(--ui-color-slate-800);
   padding: 8px 12px;
   border-radius: 6px;
-  margin-bottom: 6px;
   border-left: 4px solid var(--ui-color-sky-400);
   box-shadow: 0 1px 3px var(--ui-color-rgb-83ca0052);
+}
+
+.aufmass-mast-card.mast-action-montage { border-left-color: var(--ui-color-blue-500); }
+.aufmass-mast-card.mast-action-demontage { border-left-color: var(--ui-color-ef4444); }
+.aufmass-mast-card.mast-action-tausch { border-left-color: var(--ui-color-purple-500); }
+.aufmass-mast-card.mast-action-lk-tausch { border-left-color: var(--ui-color-amber-400); }
+
+#root .aufmass-mast-card.mast-action-lk-tausch .jsx-style-0c096866c7 {
+  color: var(--ui-color-white);
+}
+
+.aufmass-add-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-left-color: var(--ui-color-green-500);
+}
+
+.aufmass-add-button {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--ui-color-green-500);
+  border-radius: 6px;
+}
+
+.aufmass-add-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.aufmass-sync-warning {
+  margin-bottom: 8px;
+  color: var(--ui-color-slate-300);
+}
+
+.app-dialog-backdrop.aufmass-mast-dialog-backdrop {
+  align-items: center;
+  padding: 20px 16px;
+}
+
+.app-dialog.aufmass-mast-dialog {
+  display: block;
+  width: min(850px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+}
+
+.aufmass-mast-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aufmass-mast-dialog-header h2 {
+  margin: 0 0 12px;
+}
+
+.mast-batch-error {
+  flex-basis: 100%;
+  color: var(--ui-color-fc8181);
 }
 
 .aufmass-card-header {
@@ -2354,6 +2424,39 @@ textarea.aufmass-autogrow {
   margin-bottom: 6px;
 }
 
+.aufmass-card-header .jsx-style-00208b2145 {
+  width: 35px !important;
+  min-width: 0;
+  height: 36px !important;
+  padding: 0 2px !important;
+}
+
+#root .aufmass-card-header .jsx-style-ce4e2e3fde {
+  font-size: var(--ui-font-size-md);
+}
+
+.aufmass-card-header .jsx-style-a82a801ed0 {
+  width: 105px !important;
+  min-width: 105px;
+}
+
+.aufmass-card-header .jsx-style-0b688c1f45 {
+  width: 140px !important;
+  min-width: 140px;
+}
+
+.aufmass-card-header .jsx-style-1501f27acc {
+  width: 140px !important;
+  min-width: 140px;
+}
+
+.aufmass-card-header .jsx-style-dee6993130 {
+  width: 45px !important;
+  min-width: 0;
+  height: 36px !important;
+  padding: 0 2px !important;
+}
+
 .aufmass-badge-container {
   display: flex;
   align-items: center;
@@ -2361,7 +2464,7 @@ textarea.aufmass-autogrow {
 }
 
 .aufmass-badge-label {
-  font-size: var(--ui-font-size-xs);
+  font-size: var(--ui-font-size-md);
   color: var(--ui-color-slate-400);
   font-weight: bold;
 }
@@ -2370,10 +2473,20 @@ textarea.aufmass-autogrow {
   background: var(--ui-color-sky-400);
   color: var(--ui-color-slate-900);
   font-weight: bold;
+  font-size: var(--ui-font-size-md);
+  height: 36px;
+  width: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: var(--ui-font-size-sm);
 }
+
+.aufmass-mast-card.mast-action-montage .aufmass-badge-num { background: var(--ui-color-blue-500); }
+.aufmass-mast-card.mast-action-demontage .aufmass-badge-num { background: var(--ui-color-ef4444); }
+.aufmass-mast-card.mast-action-tausch .aufmass-badge-num { background: var(--ui-color-purple-500); }
+.aufmass-mast-card.mast-action-lk-tausch .aufmass-badge-num { background: var(--ui-color-amber-400); }
 
 .aufmass-flex-center {
   display: flex;
@@ -2577,6 +2690,18 @@ textarea.aufmass-autogrow {
   gap: 3px;
   font-size: var(--ui-font-size-sm);
   margin-top: 2px;
+}
+
+.aufmass-mast-card.mast-action-lk-tausch .aufmass-tausch-block {
+  border-left-color: var(--ui-color-amber-400);
+}
+
+details.aufmass-tausch-block {
+  display: block;
+}
+
+#root .aufmass-mast-card.mast-action-lk-tausch details.aufmass-tausch-block > summary {
+  color: var(--ui-color-amber-400);
 }
 
 .aufmass-position-details {

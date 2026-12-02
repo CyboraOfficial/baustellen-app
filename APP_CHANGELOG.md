@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+- Im Aufmaß lassen sich weitere Masten über die bekannte Anlagemaske hinzufügen; gemeinsame Mastdaten werden zum Masten-Tab übernommen und die Hinzufügen-Karte ist grün markiert.
+- Die Abstände zwischen Aufmaß-Mastkarten, Hinzufügen-Schaltfläche und Nachkalkulation sind vereinheitlicht; das quadratische Mastnummer-Badge und die Aktionsauswahl sind gleich hoch und passend beschriftet, die Löschen-Schaltfläche zeigt ein X.
+- Mastkarten, Mastnummer-Badges und die Aktionsstatistik kennzeichnen Montage blau, Demontage rot, Tausch lila und LK-/SiKa-Tausch gelb.
+- Das gelbe Untermenü bei LK-/SiKa-Tausch zeigt seine Felder unter der Überschrift an.
+- Die LK- und SiKa-Feldbeschriftungen im gelben Aufmaß-Untermenü sind weiß.
+- Die separate Überschrift „LK / SiKa Tausch“ vor den zugehörigen Feldern wurde entfernt.
+- Der Schalter für den automatischen Mindestansatz bei kurzen ANS-Anschlüssen wurde entfernt.
+- Die Aktionsauswahl zeigt „LK / SiKa Tausch“ vollständig an.
+- Die Felder im Aufmaß-Mastkopf bleiben in einer Zeile, zeigen ihre Bezeichnungen vollständig an, sind gleich hoch und benötigen keinen horizontalen Bildlauf.
+- Die Schaltfläche zum vollständigen Neuladen des Aufmaßes zeigt ein monochromes Rotationssymbol.
+- Die Tabs im Seitenkopf sind kompakter, damit mehr Platz für den Aufmaßbereich bleibt.
+
 ## 1.5.4
 
 - Rollen und Truppen werden über Pop-ups im Benutzerbereich verwaltet; Rollen lassen sich direkt in der Sicherheitsstufenliste sortieren und löschen.
