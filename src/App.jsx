@@ -7153,6 +7153,25 @@ const createProject = async () => {
                         </div>
                       </div>
                     </details>
+                    {["Montage", "Demontage", "Tausch", LK_SIKA_TAUSCH_ACTION].includes(m.aktion) && (
+                      <details className="aufmass-sondersachen-dropdown aufmass-sondersachen-dropdown-aktion">
+                        <summary className="aufmass-sondersachen-summary">📦 Untermenü</summary>
+                        <div className="aufmass-sondersachen-content">
+                          <div className="aufmass-sondersachen-submenu-fields">
+                            <span>Ausleger montieren (Stk):</span>
+                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerMontieren', e.target.value)} />
+                            <span>Ausleger demontieren (Stk):</span>
+                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerDemontieren', e.target.value)} />
+                            <span>Ausleger tauschen (Stk):</span>
+                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerTauschen', e.target.value)} />
+                            <span>Steckdosenanschluss montieren (Stk):</span>
+                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.steckdosenanschlussMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'steckdosenanschlussMontieren', e.target.value)} />
+                            <span>Steckdosenanschluss demontieren (Stk):</span>
+                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.steckdosenanschlussDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'steckdosenanschlussDemontieren', e.target.value)} />
+                          </div>
+                        </div>
+                      </details>
+                    )}
                     </div>
                   </div>
                 </div>
@@ -7323,21 +7342,6 @@ const createProject = async () => {
                         <input type="number" className="mast-input-base jsx-style-a014a6fe58"  placeholder="0" value={m.sikaTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'sikaTauschen', e.target.value)} />
                       </div>
 
-                      <details className="aufmass-tausch-block jsx-style-9a703b5cf2" >
-                        <summary className="jsx-style-295c5d3811" >📦 Untermenü</summary>
-                        <div className="aufmass-tausch-block jsx-style-980fcfa42c" >
-                          <span>Ausleger montieren (Stk):</span>
-                          <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.auslegerMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerMontieren', e.target.value)} />
-                          <span>Ausleger demontieren (Stk):</span>
-                          <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.auslegerDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerDemontieren', e.target.value)} />
-                          <span>Ausleger tauschen (Stk):</span>
-                          <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.auslegerTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerTauschen', e.target.value)} />
-                          <span>Steckdosenanschluss montieren (Stk):</span>
-                          <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.steckdosenanschlussMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'steckdosenanschlussMontieren', e.target.value)} />
-                          <span>Steckdosenanschluss demontieren (Stk):</span>
-                          <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.steckdosenanschlussDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'steckdosenanschlussDemontieren', e.target.value)} />
-                        </div>
-                      </details>
                     </>
                   )}
                 </div>

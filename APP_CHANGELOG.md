@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Bei Montage, Demontage, Tausch und LK-/SiKa-Tausch gibt es ein eigenes Aufmaß-Dropdown mit zusätzlichen Feldern für Ausleger und Steckdosenanschlüsse.
+
 ## 1.5.5
 
 - Im Aufmaß lassen sich weitere Masten über die bekannte Anlagemaske hinzufügen; gemeinsame Mastdaten werden zum Masten-Tab übernommen und die Hinzufügen-Karte ist grün markiert.

@@ -2634,6 +2634,36 @@ textarea.aufmass-autogrow {
   border-top: 1px solid var(--ui-color-slate-700);
 }
 
+.aufmass-sondersachen-submenu-fields {
+  padding-left: 8px;
+  border-left: 2px solid var(--ui-color-purple-500);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.aufmass-mast-card.mast-action-montage .aufmass-sondersachen-dropdown-aktion .aufmass-sondersachen-submenu-fields {
+  color: var(--ui-color-blue-500);
+  border-left-color: var(--ui-color-blue-500);
+}
+
+.aufmass-mast-card.mast-action-demontage .aufmass-sondersachen-dropdown-aktion .aufmass-sondersachen-submenu-fields {
+  color: var(--ui-color-red-400);
+  border-left-color: var(--ui-color-red-400);
+}
+
+.aufmass-mast-card.mast-action-tausch .aufmass-sondersachen-dropdown-aktion .aufmass-sondersachen-submenu-fields {
+  color: var(--ui-color-purple-500);
+  border-left-color: var(--ui-color-purple-500);
+}
+
+.aufmass-mast-card.mast-action-lk-tausch .aufmass-sondersachen-dropdown-aktion .aufmass-sondersachen-submenu-fields {
+  color: var(--ui-color-amber-400);
+  border-left-color: var(--ui-color-amber-400);
+}
+
 /* Anschlüsse */
 .aufmass-anschluss-col {
   display: flex;
