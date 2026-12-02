@@ -264,7 +264,7 @@ export function CrewManagementButton({ crews, onCreateCrew, onDeleteCrew, onReor
                       disabled={busy}
                       className="admin-icon-button admin-icon-button-danger"
                       aria-label={`Truppe ${crew.name} löschen`}
-                      data-tooltip={`Truppe ${crew.name} löschen`}
+                      data-tooltip={`Löscht die Truppe „${crew.name}“ aus der Truppenverwaltung.`}
                       onClick={() => deleteCrew(crew.id)}
                     >
                       <span aria-hidden="true">×</span>
@@ -695,7 +695,7 @@ export default function UserAdminPanel({
                             disabled={busy}
                             className="admin-icon-button admin-icon-button-warning"
                             aria-label={`Benutzer ${u.email} sperren`}
-                            data-tooltip="Benutzer sperren"
+                            data-tooltip="Sperrt das Benutzerkonto und entzieht den Zugriff."
                             onClick={() => update(u, { approved: false })}
                           >
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -709,7 +709,7 @@ export default function UserAdminPanel({
                             disabled={busy}
                             className="admin-icon-button admin-icon-button-success"
                             aria-label={`Benutzer ${u.email} freigeben`}
-                            data-tooltip="Benutzer freigeben"
+                            data-tooltip="Gibt das Benutzerkonto frei und ermöglicht die Anmeldung."
                             onClick={() => update(u, { approved: true })}
                           >
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -723,7 +723,7 @@ export default function UserAdminPanel({
                           disabled={busy}
                           className="admin-icon-button admin-icon-button-danger"
                           aria-label={`Benutzer ${u.email} löschen`}
-                          data-tooltip="Benutzer löschen"
+                          data-tooltip="Löscht das Benutzerkonto."
                           onClick={() => remove(u)}
                         >
                           <span aria-hidden="true">×</span>
@@ -936,7 +936,7 @@ export default function UserAdminPanel({
                         disabled={busy}
                         className="admin-icon-button admin-icon-button-danger admin-security-delete"
                         aria-label={`Rolle ${roleLabel(role)} löschen`}
-                        data-tooltip={`Rolle ${roleLabel(role)} löschen`}
+                        data-tooltip={`Löscht die Rolle „${roleLabel(role)}“, sofern sie keinem Benutzer mehr zugewiesen ist.`}
                         onClick={() => deleteRole(role)}
                       >
                         <span aria-hidden="true">×</span>

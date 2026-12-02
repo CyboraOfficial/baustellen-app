@@ -1407,11 +1407,19 @@ hr {
   top: 50%;
   right: var(--project-overview-space);
   z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ui-color-gray-500);
   font-size: var(--ui-font-size-xl);
   line-height: 1;
   cursor: pointer;
   transform: translateY(-50%);
+}
+
+.project-search-clear:focus-visible {
+  outline: 2px solid var(--ui-color-blue-600);
+  outline-offset: 2px;
 }
 
 .project-list-filters .filter-multi-row {
@@ -2626,6 +2634,94 @@ textarea.aufmass-autogrow {
   height: 18px;
   display: flex;
   align-items: center;
+}
+
+.login-tip-carousel {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  z-index: 20;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px 16px;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+}
+
+.login-tip-heading,
+.login-tip-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.login-tip-heading strong {
+  font-size: var(--ui-font-size-md);
+}
+
+.login-tip-heading span {
+  color: #cbd5e1;
+  font-size: var(--ui-font-size-xs);
+}
+
+.login-tip-text {
+  min-height: 2.9em;
+  margin: 9px 0 12px;
+  color: #e2e8f0;
+  font-size: var(--ui-font-size-sm);
+  line-height: 1.45;
+}
+
+.login-tip-controls {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.login-tip-controls button {
+  display: flex;
+  width: 32px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: #f8fafc;
+  background: rgba(51, 65, 85, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.login-tip-controls button:hover {
+  background: rgba(71, 85, 105, 0.95);
+}
+
+.login-tip-controls button:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  #root .login-overlay.jsx-style-2a9f120870 {
+    box-sizing: border-box;
+    height: auto;
+    min-height: 100vh;
+    padding: 24px 12px;
+    overflow-y: auto;
+  }
+
+  #root .login-overlay.jsx-style-2a9f120870 form {
+    width: min(300px, calc(100vw - 32px));
+  }
+
+  .login-tip-carousel {
+    position: static;
+    align-self: flex-end;
+    margin: 16px auto 0;
+  }
 }
 
 /* ---- Dark Mode ---- */

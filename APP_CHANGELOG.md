@@ -4,7 +4,10 @@
 
 - Rollen und Truppen werden über Pop-ups im Benutzerbereich verwaltet; Rollen lassen sich direkt in der Sicherheitsstufenliste sortieren und löschen.
 - Die Dateiordner-Verwaltung ist als Pop-up im Admin-Bereich erreichbar; der bisherige Tab „Benutzer“ heißt nun „Admin“.
-- Lösch-, Sperr- und Freigabeaktionen werden in der Administration kompakt als Symbole mit passenden Hinweisen angezeigt.
+- Buttons, Dropdowns und weitere Bedienelemente zeigen kurze, einheitliche Tooltips nach kurzem Hover; Mausklicks blenden sie nicht unmittelbar ein.
+- Tooltips lassen sich in den privaten Einstellungen benutzerspezifisch ein- und ausschalten und werden geräteübergreifend synchronisiert.
+- Der Login-Bildschirm zeigt App-Tipps, die alle 30 Sekunden wechseln und sich mit Pfeilen durchblättern lassen.
+- Beim An- und Abmelden werden geöffnete Dialoge und Pop-ups geschlossen; persönliche Einstellungen bleiben erhalten.
 - Die Boden-Rakete für Schutzrohre bis d90 kann in Metern für ANS, ÄND und ABR erfasst werden.
 - Die Aufmaß-Felder in den Bereichen ANS, ÄND und ABR zeigen diese Kürzel nicht mehr in ihren Bezeichnungen.
 

@@ -12,6 +12,7 @@ import imageCompression from 'browser-image-compression';
 import { buildProjectTemplate, LK_SIKA_TAUSCH_ACTION } from './projectTemplate.mjs';
 import { calculateKabelSummen } from './aufmassKabel.mjs';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
+import GlobalTooltip from './GlobalTooltip';
 
 const FileViewer = lazy(() => import('./FileViewer'));
 import UserAdminPanel, { CrewManagementButton, MultiSelect } from './UserAdminPanel';
@@ -26,6 +27,20 @@ import {
   parseFileFolders,
   parseFileSecurityLevels
 } from './permissions';
+
+const LOGIN_TIP_INTERVAL_MS = 30000;
+const LOGIN_TIPS = [
+  "Beim Anmelden kannst du deine E-Mail merken oder eine E-Mail zum Zurücksetzen deines Passworts anfordern.",
+  "Die Suche findet Baustellen über Name, Adresse, Westnetznummer und Notizen.",
+  "Mit Status- und Typfiltern grenzt du die angezeigten Baustellen ein.",
+  "Ein Klick auf eine Kartenmarkierung öffnet die zugehörige Baustelle.",
+  "Erlaubte Projektdateien kannst du in der Vorschau ansehen und herunterladen.",
+  "Die Glocke zeigt offene Benachrichtigungen; von dort kannst du zum betroffenen Projekt springen.",
+  "Wenn für deine Rolle freigeschaltet, zeigt der Bauzeitenplan Termine und Truppenzuordnungen.",
+  "Im Aufmaß erfasst du Arbeitspositionen und Mengen für die Baustelle.",
+  "Den Dark Mode kannst du in den privaten Einstellungen ein- oder ausschalten.",
+  "Dort kannst du Tooltips ein- oder ausschalten; deine Wahl wird mit deinem Benutzerkonto synchronisiert."
+];
 
 const enableLeafletHeatWillReadFrequently = () => {
   const HeatLayer = L?.HeatLayer;
@@ -1804,6 +1819,24 @@ export default function App() {
     resolve?.(confirmed);
   };
 
+  const closeAppWindows = () => {
+    setSettingsOpen(false);
+    setChangelogOpen(false);
+    setChartDetailOpen(false);
+    setOrdersExportPopupOpen(false);
+    setOrdersExportTypeFilterOpen(false);
+    setOrdersExportStatusFilterOpen(false);
+    setBauzeitenplanOpen(false);
+    setNotificationsOpen(false);
+    setFileViewer(null);
+    setFileFolderPopupOpen(false);
+    setDownloadFolderPopupOpen(false);
+    setStatusFilterOpen(false);
+    setTypeFilterOpen(false);
+    closeAppDialog(false);
+    setToast(null);
+  };
+
   const leuchtenOptionen = [
     "Trilux Cuvia",
     "Trilux 9701",
@@ -1875,6 +1908,7 @@ const [loginEmail, setLoginEmail] = useState("");
 const [loginPass, setLoginPass] = useState("");
 const [registerMode, setRegisterMode] = useState(false);
 const [passwordResetMode, setPasswordResetMode] = useState(false);
+const [loginTipIndex, setLoginTipIndex] = useState(0);
 const [loginPass2, setLoginPass2] = useState("");
 const [loginNotice, setLoginNotice] = useState(null);
 const [currentPassword, setCurrentPassword] = useState("");
@@ -1883,6 +1917,7 @@ const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
 const [passwordChangeNotice, setPasswordChangeNotice] = useState(null);
 const [rolePerms, setRolePerms] = useState({});
 const [darkMode, setDarkMode] = useState(() => localStorage.getItem("baustellen_dark_mode") === "1");
+const [tooltipsEnabled, setTooltipsEnabled] = useState(true);
 
 useEffect(() => {
   if (!pb.authStore.isValid) {
@@ -1905,6 +1940,14 @@ useEffect(() => {
   document.documentElement.classList.toggle("dark-mode", darkMode);
   localStorage.setItem("baustellen_dark_mode", darkMode ? "1" : "0");
 }, [darkMode]);
+
+useEffect(() => {
+  if (user) return undefined;
+  const timer = window.setInterval(() => {
+    setLoginTipIndex((current) => (current + 1) % LOGIN_TIPS.length);
+  }, LOGIN_TIP_INTERVAL_MS);
+  return () => window.clearInterval(timer);
+}, [user]);
 
 const loadRolePerms = async () => {
   try {
@@ -2731,6 +2774,7 @@ const handleLogin = async (e) => {
   e.preventDefault();
   try {
     const authData = await pb.collection('users').authWithPassword(loginEmail, loginPass);
+    closeAppWindows();
     setUser(pb.authStore.model);
 
     // Nach erfolgreichem Login die auth-geschuetzten Projekte neu laden.
@@ -2828,6 +2872,7 @@ const handlePasswordChange = async (e) => {
 // Eine Funktion zum Ausloggen
 const handleLogout = () => {
   pb.authStore.clear();
+  closeAppWindows();
   setUser(null);
   setMode("list");
 };
@@ -5172,7 +5217,8 @@ const createProject = async () => {
     heatRadius: Number(source.heatRadius),
     heatBlur: Number(source.heatBlur),
     geoOverlayMode: String(source.geoOverlayMode || 'heat'),
-    geoCellSizeKm: Number(source.geoCellSizeKm)
+    geoCellSizeKm: Number(source.geoCellSizeKm),
+    tooltipsEnabled: source.tooltipsEnabled !== false && source.tooltipsEnabled !== 'false'
   });
   const currentSettingsPayload = buildSettingsPayload({
     proformaReminderDays,
@@ -5182,7 +5228,8 @@ const createProject = async () => {
     heatRadius: settingsHeatRadius,
     heatBlur: settingsHeatBlur,
     geoOverlayMode: settingsGeoOverlayMode,
-    geoCellSizeKm: settingsGeoCellSizeKm
+    geoCellSizeKm: settingsGeoCellSizeKm,
+    tooltipsEnabled
   });
   const currentSettingsJson = JSON.stringify(currentSettingsPayload);
   const settingsPayloadRef = useRef(currentSettingsPayload);
@@ -5199,11 +5246,21 @@ const createProject = async () => {
     settingsRecordIdRef.current = null;
     settingsSyncedJsonRef.current = null;
     setSettingsSyncReadyFor(null);
-    if (!userId) return undefined;
+    if (!userId) {
+      setTooltipsEnabled(true);
+      return undefined;
+    }
+    setTooltipsEnabled(true);
 
     const applyRemote = (data) => {
       if (!data || typeof data !== 'object') return;
-      const merged = buildSettingsPayload({ ...settingsPayloadRef.current, ...data });
+      const merged = buildSettingsPayload({
+        ...settingsPayloadRef.current,
+        ...data,
+        tooltipsEnabled: Object.prototype.hasOwnProperty.call(data, 'tooltipsEnabled')
+          ? data.tooltipsEnabled
+          : true
+      });
       const valid = (value, fallback) => (Number.isFinite(value) ? value : fallback);
       const current = settingsPayloadRef.current;
       merged.proformaReminderDays = valid(merged.proformaReminderDays, current.proformaReminderDays);
@@ -5219,6 +5276,7 @@ const createProject = async () => {
       setSettingsHeatBlur(merged.heatBlur);
       setSettingsGeoOverlayMode(merged.geoOverlayMode);
       setSettingsGeoCellSizeKm(merged.geoCellSizeKm);
+      setTooltipsEnabled(merged.tooltipsEnabled);
     };
 
     const init = async () => {
@@ -5837,6 +5895,7 @@ const createProject = async () => {
 
   return (
   <div className="app-layout">
+    {tooltipsEnabled && <GlobalTooltip />}
 
     {/* Das Banner ist JETZT IMMER SICHTBAR (außer bei 'hidden') */}
     {updateStatus !== 'hidden' && (
@@ -5970,12 +6029,40 @@ const createProject = async () => {
       {registerMode || passwordResetMode ? "Zurück zum Login" : "Noch kein Konto? Registrieren"}
     </button>
   </form>
+  <section className="login-tip-carousel" aria-label="Tipps zur Baustellen-App">
+    <div className="login-tip-heading">
+      <strong>Schon gewusst?</strong>
+      <span aria-hidden="true">{loginTipIndex + 1} / {LOGIN_TIPS.length}</span>
+    </div>
+    <p className="login-tip-text" aria-live="off">{LOGIN_TIPS[loginTipIndex]}</p>
+    <div className="login-tip-controls">
+      <button
+        type="button"
+        aria-label="Vorheriger Tipp"
+        data-tooltip="Zeigt den vorherigen Tipp."
+        onClick={() => setLoginTipIndex((current) => (current - 1 + LOGIN_TIPS.length) % LOGIN_TIPS.length)}
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        aria-label="Nächster Tipp"
+        data-tooltip="Zeigt den nächsten Tipp."
+        onClick={() => setLoginTipIndex((current) => (current + 1) % LOGIN_TIPS.length)}
+      >
+        ›
+      </button>
+    </div>
+  </section>
 </div>
     ) : (
       /* --- DEINE EIGENTLICHE APP --- */
       <>
       <button
         className={["jsx-style-1cd0661405", (`sidebar-toggle ${sidebarOpen ? "shifted" : ""}`)].filter(Boolean).join(" ")}
+        type="button"
+        aria-label={sidebarOpen ? "Seitenleiste schließen" : "Seitenleiste öffnen"}
+        data-tooltip={sidebarOpen ? "Blendet die Seitenleiste aus." : "Öffnet die Seitenleiste."}
         onClick={() => setSidebarOpen(!sidebarOpen)}
         style={{ left: sidebarOpen && isWideLayout ? "min(85vw, 1225px)" : undefined, zIndex: isWideLayout ? 51 : undefined }}
       >
@@ -6028,15 +6115,20 @@ const createProject = async () => {
             <input
               type="text"
               placeholder="Suchen..."
+              aria-label="Baustellen suchen"
+              data-tooltip="Filtert die Baustellenliste nach dem eingegebenen Suchtext."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="project-search-input"
             />
             {search && (
-              <span
+              <button
+                type="button"
                 onClick={() => setSearch("")}
                 className="project-search-clear"
-              >✕</span>
+                aria-label="Suche leeren"
+                data-tooltip="Entfernt den Suchtext und setzt den Suchfilter zurück."
+              >✕</button>
             )}
           </div>
 
@@ -9014,6 +9106,22 @@ const createProject = async () => {
                           {darkMode ? '🌙 An' : '☀️ Aus'}
                         </button>
                       )
+                    },
+                    {
+                      key: 'tooltips',
+                      label: 'Tooltips',
+                      control: (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label="Tooltips"
+                          aria-checked={tooltipsEnabled}
+                          onClick={() => setTooltipsEnabled((previous) => !previous)}
+                          className="jsx-style-4c888108fb" style={{ backgroundColor: tooltipsEnabled ? '#0284c7' : '#1e293b' }}
+                        >
+                          {tooltipsEnabled ? '💬 An' : '💬 Aus'}
+                        </button>
+                      )
                     }
                   ].map((row, index) => (
                     <div
@@ -9274,7 +9382,7 @@ const createProject = async () => {
                             type="button"
                             className="settings-file-folder-delete"
                             aria-label={`Ordner ${folder.name} löschen`}
-                            data-tooltip={`Ordner ${folder.name} löschen`}
+                            data-tooltip={`Löscht den Ordner „${folder.name}“; enthaltene Dateien bleiben unter „Ohne Ordner“ erhalten.`}
                             onClick={() => deleteFileFolder(folder)}
                           >
                             <span aria-hidden="true">×</span>
