@@ -777,18 +777,72 @@ hr {
   margin: 0;
 }
 
-.settings-file-folders {
-  margin-top: 14px;
+.settings-file-folder-overlay {
+  position: fixed;
+  z-index: 2147483640;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  color: var(--ui-color-slate-200);
+  background: var(--ui-color-rgb-b449ed89);
+  backdrop-filter: blur(3px);
 }
 
-.settings-file-folders h4 {
+.settings-file-folder-dialog {
+  width: min(920px, 100%);
+  max-height: min(760px, 90vh);
+  padding: 18px;
+  overflow: auto;
+  background: var(--ui-color-gray-900);
+  border: 1px solid var(--ui-color-slate-600);
+  border-radius: 12px;
+  box-shadow: 0 24px 70px var(--ui-color-rgb-a71fe651);
+}
+
+.settings-file-folder-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-file-folder-dialog-header h2 {
   margin: 0 0 4px;
+  color: var(--ui-color-slate-50);
+  font-size: var(--ui-font-size-xl);
 }
 
-.settings-file-folders > p {
-  margin: 0 0 12px;
+.settings-file-folder-dialog-header p {
+  margin: 0;
   color: var(--ui-color-slate-400);
   font-size: var(--ui-font-size-sm);
+}
+
+.settings-file-folder-dialog-close {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  color: var(--ui-color-slate-300);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: var(--ui-font-size-2xl);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.settings-file-folder-dialog-close:hover {
+  background: var(--ui-color-slate-700);
+}
+
+.settings-file-folders {
+  margin-top: 16px;
 }
 
 .settings-file-folder-create,
@@ -817,8 +871,7 @@ hr {
   border-radius: 6px;
 }
 
-.settings-file-folder-create button,
-.settings-file-folder-delete {
+.settings-file-folder-create button {
   min-height: 34px;
   margin: 0;
   padding: 6px 11px;
@@ -836,7 +889,31 @@ hr {
 }
 
 .settings-file-folder-delete {
-  background: var(--ui-color-red-600);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  color: var(--ui-color-red-400);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.settings-file-folder-delete:hover {
+  color: var(--ui-color-red-300);
+  background: var(--ui-color-rgb-9a40c626);
+}
+
+.settings-file-folder-delete:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .settings-file-folder-empty {

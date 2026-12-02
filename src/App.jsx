@@ -14,7 +14,7 @@ import { calculateKabelSummen } from './aufmassKabel.mjs';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
 
 const FileViewer = lazy(() => import('./FileViewer'));
-import UserAdminPanel, { MultiSelect } from './UserAdminPanel';
+import UserAdminPanel, { CrewManagementButton, MultiSelect } from './UserAdminPanel';
 import {
   TAB_LEVELS,
   TAB_BOOL_KEYS,
@@ -896,9 +896,6 @@ function BauzeitenplanModal({
   projectRows,
   crews,
   scheduleEntries,
-  onAddCrew,
-  onDeleteCrew,
-  onReorderCrews,
   onCreateEntry,
   onUpdateEntry,
   onDeleteEntry,
@@ -916,9 +913,7 @@ function BauzeitenplanModal({
   const [calendarZoom, setCalendarZoom] = useState(1);
   const [todayFocusRequest, setTodayFocusRequest] = useState(0);
   const [rowHeights, setRowHeights] = useState({});
-  const [newCrewName, setNewCrewName] = useState("");
   const [draggingId, setDraggingId] = useState(null);
-  const [draggingCrewId, setDraggingCrewId] = useState(null);
   const [livePreview, setLivePreview] = useState(null);
   const [selection, setSelection] = useState(null);
   const [freetextPrompt, setFreetextPrompt] = useState(null);
@@ -1010,13 +1005,6 @@ function BauzeitenplanModal({
       if (sortKey === "created-desc") return String(b.created).localeCompare(String(a.created));
       return 0;
     });
-
-  const handleAddCrew = () => {
-    const name = newCrewName.trim();
-    if (!name) return;
-    onAddCrew(name);
-    setNewCrewName("");
-  };
 
   const navigateCalendar = (amount) => {
     setViewDate((current) => {
@@ -1322,21 +1310,6 @@ function BauzeitenplanModal({
 
           {/* Rechte Seite: Truppenverwaltung + Kalender */}
           <div className="jsx-style-d822e95891" >
-            <div className="jsx-style-a8553e5b66" >
-              <input
-                type="text"
-                placeholder="Neue Truppe anlegen..."
-                value={newCrewName}
-                onChange={(e) => setNewCrewName(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') handleAddCrew(); }}
-                className="mast-input-base jsx-style-da10a34a1a"
-
-              />
-              <button onClick={handleAddCrew} className="jsx-style-84b41be2cc" >
-                + Truppe anlegen
-              </button>
-            </div>
-
             <div className="jsx-style-82d1f35996" >
               <div role="group" aria-label="Kalendersteuerung" className="jsx-style-e460430bab" >
                 <button
@@ -1432,38 +1405,9 @@ function BauzeitenplanModal({
                   <div
                     key={crew.id}
                     data-bzp-crew-id={crew.id}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('application/x-bzp-crew', crew.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                      setDraggingCrewId(crew.id);
-                    }}
-                    onDragEnd={() => setDraggingCrewId(null)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const draggedId = e.dataTransfer.getData('application/x-bzp-crew');
-                      if (!draggedId || draggedId === crew.id) return;
-                      const currentOrder = crews.map((c) => c.id);
-                      const fromIndex = currentOrder.indexOf(draggedId);
-                      const toIndex = currentOrder.indexOf(crew.id);
-                      if (fromIndex === -1 || toIndex === -1) return;
-                      const newOrder = [...currentOrder];
-                      newOrder.splice(fromIndex, 1);
-                      newOrder.splice(toIndex, 0, draggedId);
-                      onReorderCrews(newOrder);
-                    }}
-                    className="jsx-style-7e312569c0" style={{ height: crewRowLayouts.get(crew.id).height, opacity: draggingCrewId === crew.id ? 0.4 : 1 }}
-                    title="Zum Umsortieren ziehen"
+                    className="jsx-style-7e312569c0" style={{ height: crewRowLayouts.get(crew.id).height }}
                   >
                     <span className="jsx-style-87ddcaed19" >{crew.name}</span>
-                    <button
-                      onClick={() => onDeleteCrew(crew.id)}
-                      title="Truppe löschen"
-                      className="jsx-style-92b46b761d"
-                    >
-                      ✕
-                    </button>
                     <div
                       onPointerDown={(e) => beginRowResize(e, crew.id, crewRowLayouts.get(crew.id).height)}
                       title="Ziehen, um die Zeilenhöhe anzupassen"
@@ -1650,6 +1594,7 @@ export default function App() {
   const [fileUploadSecurityLevel, setFileUploadSecurityLevel] = useState(1);
   const [fileFolders, setFileFolders] = useState([]);
   const [fileFolderExpansionOverrides, setFileFolderExpansionOverrides] = useState({});
+  const [fileFolderPopupOpen, setFileFolderPopupOpen] = useState(false);
   const [newFileFolderName, setNewFileFolderName] = useState("");
   const [newFileFolderLevel, setNewFileFolderLevel] = useState(1);
   const [fileUploadFolderId, setFileUploadFolderId] = useState("");
@@ -2305,6 +2250,7 @@ const generiereAufmassDaten = (masten) => {
       mastTypNeu: m.mastTypNeu || "",
       grabenTiefeBreite: m.grabenTiefeBreite || "",
       grabenKabelverlegen: m.grabenKabelverlegen || "",
+      bodenraketeAns: m.bodenraketeAns || "",
       oberflaecheGraben: normalizeSurfaceType(m.oberflaecheGraben || "Grass"),
       grabenOberflaechenAns: migrateGrabenSurfaces(m.grabenOberflaechenAns, m.oberflaecheGraben, m.grabenTiefeBreite),
       montagegrube: m.montagegrube || "",
@@ -2319,10 +2265,12 @@ const generiereAufmassDaten = (masten) => {
       muffenDemoMontage: m.muffenDemoMontage || "",
       grabenTiefeBreiteDemo: m.grabenTiefeBreiteDemo || "",
       grabenKabelverlegenDemo: m.grabenKabelverlegenDemo || "",
+      bodenraketeAbr: m.bodenraketeAbr || "",
       oberflaecheGrabenDemo: normalizeSurfaceType(m.oberflaecheGrabenDemo || "Grass"),
       grabenOberflaechenAbr: migrateGrabenSurfaces(m.grabenOberflaechenAbr, m.oberflaecheGrabenDemo, m.grabenTiefeBreiteDemo),
       grabenTiefeBreiteTausch: m.grabenTiefeBreiteTausch || "",
       grabenKabelverlegenTausch: m.grabenKabelverlegenTausch || "",
+      bodenraketeAend: m.bodenraketeAend || "",
       oberflaecheGrabenTausch: normalizeSurfaceType(m.oberflaecheGrabenTausch || "Grass"),
       grabenOberflaechenAend: migrateGrabenSurfaces(m.grabenOberflaechenAend, m.oberflaecheGrabenTausch, m.grabenTiefeBreiteTausch),
       lkMontieren: m.lkMontieren || "",
@@ -3210,23 +3158,27 @@ const createLogEntry = (message) => {
     try {
       const record = await pb.collection('crews').create({ name, active: true, sortOrder: crews.length });
       setCrews((prev) => [...prev, record]);
+      return record;
     } catch (error) {
       console.error(error);
       setToast("Fehler beim Anlegen der Truppe");
       scheduleToastDismiss(2500);
+      return undefined;
     }
   };
 
   const deleteCrew = async (crewId) => {
-    if (!await requestAppConfirmation("Truppe wirklich löschen? Zugehörige Einplanungen im Bauzeitenplan werden ebenfalls entfernt.", "Truppe löschen?")) return;
+    if (!await requestAppConfirmation("Truppe wirklich löschen? Zugehörige Einplanungen im Bauzeitenplan werden ebenfalls entfernt.", "Truppe löschen?")) return false;
     try {
       await pb.collection('crews').delete(crewId);
       setCrews((prev) => prev.filter((c) => c.id !== crewId));
       setScheduleEntries((prev) => prev.filter((entry) => entry.crew !== crewId));
+      return true;
     } catch (error) {
       console.error(error);
       setToast("Fehler beim Löschen der Truppe");
       scheduleToastDismiss(2500);
+      return false;
     }
   };
 
@@ -3241,11 +3193,13 @@ const createLogEntry = (message) => {
     setCrews(reordered);
     try {
       await Promise.all(reordered.map((crew, index) => pb.collection('crews').update(crew.id, { sortOrder: index })));
+      return true;
     } catch (error) {
       console.error(error);
       setCrews(previousCrews);
       setToast("Fehler beim Speichern der Truppen-Reihenfolge");
       scheduleToastDismiss(2500);
+      return false;
     }
   };
 
@@ -3866,6 +3820,7 @@ const handleInitialisiereAufmass = () => {
     grabenOberflaechenAbr: [],
     grabenTiefeBreite: "",
     grabenKabelverlegen: "",
+    bodenraketeAns: "",
     montagegrube: "",
     montagegrubeOberflaechenAns: [],
     endmuffenAns: "",
@@ -3878,8 +3833,10 @@ const handleInitialisiereAufmass = () => {
     muffenDemoMontage: "",
     grabenTiefeBreiteDemo: "",
     grabenKabelverlegenDemo: "",
+    bodenraketeAbr: "",
     grabenTiefeBreiteTausch: "",
     grabenKabelverlegenTausch: "",
+    bodenraketeAend: "",
     lkMontieren: "",
     lkDemontieren: "",
     lkTauschen: "",
@@ -3975,6 +3932,7 @@ const openProject = (p) => {
     oberflaechenExtra: normalizeExtraSurfaces(m.oberflaechenExtra),
     grabenTiefeBreite: m.grabenTiefeBreite || "",
     grabenKabelverlegen: m.grabenKabelverlegen || "",
+    bodenraketeAns: m.bodenraketeAns || "",
     oberflaecheGraben: normalizeSurfaceType(m.oberflaecheGraben || "Grass"),
     grabenOberflaechenAns: migrateGrabenSurfaces(m.grabenOberflaechenAns, m.oberflaecheGraben, m.grabenTiefeBreite),
     montagegrube: m.montagegrube || "",
@@ -3989,10 +3947,12 @@ const openProject = (p) => {
     muffenDemoMontage: m.muffenDemoMontage || "",
     grabenTiefeBreiteDemo: m.grabenTiefeBreiteDemo || "",
     grabenKabelverlegenDemo: m.grabenKabelverlegenDemo || "",
+    bodenraketeAbr: m.bodenraketeAbr || "",
     oberflaecheGrabenDemo: normalizeSurfaceType(m.oberflaecheGrabenDemo || "Grass"),
     grabenOberflaechenAbr: migrateGrabenSurfaces(m.grabenOberflaechenAbr, m.oberflaecheGrabenDemo, m.grabenTiefeBreiteDemo),
     grabenTiefeBreiteTausch: m.grabenTiefeBreiteTausch || "",
     grabenKabelverlegenTausch: m.grabenKabelverlegenTausch || "",
+    bodenraketeAend: m.bodenraketeAend || "",
     oberflaecheGrabenTausch: normalizeSurfaceType(m.oberflaecheGrabenTausch || "Grass"),
     grabenOberflaechenAend: migrateGrabenSurfaces(m.grabenOberflaechenAend, m.oberflaecheGrabenTausch, m.grabenTiefeBreiteTausch),
     lkMontieren: m.lkMontieren || "",
@@ -7330,19 +7290,21 @@ const createProject = async () => {
                         </div>
                         {Number(m.netzanschlussUeber1m) > 0 && (
                           <div className="aufmass-sub-graben-details">
-                            <span>Muffen mont. ANS (Stk):</span>
+                            <span>Muffen mont. (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.muffenMontierenUeber1m || ""} onChange={(e) => updateAufmass(originalIndex, 'muffenMontierenUeber1m', e.target.value)} />
-                            <span>Graben ANS (m):</span>
+                            <span>Graben (m):</span>
                             <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1"  value={m.grabenTiefeBreite || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenTiefeBreite', e.target.value)} />
-                            <span>Kabelverlegen ANS (m):</span>
+                            <span>Kabelverlegen (m):</span>
                             <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1"  value={m.grabenKabelverlegen || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegen', e.target.value)} />
-                            <span>Montagegrube ANS (Stk):</span>
+                            <span>Montagegrube (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.montagegrube || ""} onChange={(e) => updateAufmass(originalIndex, 'montagegrube', e.target.value)} />
-                            <span>Endmuffen ANS (Stk):</span>
+                            <span>Boden-rakete für Schutzrohr bis d90 (m):</span>
+                            <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1" value={m.bodenraketeAns || ""} onChange={(e) => updateAufmass(originalIndex, 'bodenraketeAns', e.target.value)} />
+                            <span>Endmuffen (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.endmuffenAns || ""} onChange={(e) => updateAufmass(originalIndex, 'endmuffenAns', e.target.value)} />
-                            <span>Muffen demont. ANS (Stk):</span>
+                            <span>Muffen demont. (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.muffenDemoMontage || ""} onChange={(e) => updateAufmass(originalIndex, 'muffenDemoMontage', e.target.value)} />
-                            <span className="jsx-style-eb62451034" >Graben-Oberflächen ANS (m je Typ):</span>
+                            <span className="jsx-style-eb62451034" >Graben-Oberflächen (m je Typ):</span>
                             <div className="jsx-style-72c3e2f9a7" >{renderGrabenOberflaechenEditor(originalIndex, m, 'grabenOberflaechenAns')}</div>
                             {Number(m.montagegrube) > 0 && (
                               <div className="jsx-style-72c3e2f9a7" >{renderMontagegrubeOberflaechenEditor(originalIndex, m, 'montagegrubeOberflaechenAns', m.montagegrube)}</div>
@@ -7363,14 +7325,14 @@ const createProject = async () => {
                         <input type="number" className="mast-input-base jsx-style-a014a6fe58"  placeholder="0" value={m.netzanschlussDemoAnzahl || ""} onChange={(e) => updateAufmass(originalIndex, 'netzanschlussDemoAnzahl', e.target.value)} />
                       </div>
                       <div className="aufmass-row-justify">
-                        <span className="jsx-style-6c7f14a2c7" >Kabelanschluss ABR (Stk):</span>
+                        <span className="jsx-style-6c7f14a2c7" >Kabelanschluss (Stk):</span>
                         <input type="number" className="mast-input-base jsx-style-a014a6fe58"  placeholder="0" value={m.kabelanschlussAbr || ""} onChange={(e) => updateAufmass(originalIndex, 'kabelanschlussAbr', e.target.value)} />
                       </div>
                       {(Number(m.netzanschlussDemoAnzahl) > 0 || Number(m.kabelanschlussAbr) > 0) && (
                         <div className="aufmass-demo-block">
                           <span>Muffen montieren (Neu-Stk):</span>
                           <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.muffenMontierenDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'muffenMontierenDemo', e.target.value)} />
-                          <span>Endmuffen ABR (Stk):</span>
+                          <span>Endmuffen (Stk):</span>
                           <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.endmuffenDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'endmuffenDemo', e.target.value)} />
                         </div>
                       )}
@@ -7379,15 +7341,17 @@ const createProject = async () => {
                       <details className="aufmass-position-details aufmass-position-details-demo jsx-style-9a703b5cf2" >
                         <summary className="jsx-style-a410d9fcc5" >📦 Positionen ABR</summary>
                         <div className="aufmass-demo-block jsx-style-980fcfa42c" >
-                          <span>Graben ABR (m):</span>
+                          <span>Graben (m):</span>
                           <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929"  value={m.grabenTiefeBreiteDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenTiefeBreiteDemo', e.target.value)} />
-                          <span>Kabelverlegen ABR (m):</span>
+                          <span>Kabelverlegen (m):</span>
                           <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929"  value={m.grabenKabelverlegenDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegenDemo', e.target.value)} />
-                          <span>Montagegrube ABR (Stk):</span>
+                          <span>Montagegrube (Stk):</span>
                           <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.montagegrubeDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'montagegrubeDemo', e.target.value)} />
+                          <span>Boden-rakete für Schutzrohr bis d90 (m):</span>
+                          <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929" value={m.bodenraketeAbr || ""} onChange={(e) => updateAufmass(originalIndex, 'bodenraketeAbr', e.target.value)} />
                           <span>Muffen demontieren (Alt-Stk):</span>
                           <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.muffenDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'muffenDemo', e.target.value)} />
-                          <span className="jsx-style-eb62451034" >Graben-Oberflächen ABR (m je Typ):</span>
+                          <span className="jsx-style-eb62451034" >Graben-Oberflächen (m je Typ):</span>
                           <div className="jsx-style-72c3e2f9a7" >{renderGrabenOberflaechenEditor(originalIndex, m, 'grabenOberflaechenAbr')}</div>
                           {Number(m.montagegrubeDemo) > 0 && (
                             <div className="jsx-style-72c3e2f9a7" >{renderMontagegrubeOberflaechenEditor(originalIndex, m, 'montagegrubeOberflaechenAbr', m.montagegrubeDemo)}</div>
@@ -7405,7 +7369,7 @@ const createProject = async () => {
                         <input type="number" className="mast-input-base jsx-style-a014a6fe58"  placeholder="0" value={m.kabelAnAbklemmenAnzahl || ""} onChange={(e) => updateAufmass(originalIndex, 'kabelAnAbklemmenAnzahl', e.target.value)} />
                       </div>
                       <div className="aufmass-row-justify">
-                        <span className="jsx-style-5581f7a85c" >Kabelanschluss ÄND (Stk):</span>
+                        <span className="jsx-style-5581f7a85c" >Kabelanschluss (Stk):</span>
                         <input type="number" className="mast-input-base jsx-style-a014a6fe58"  placeholder="0" value={m.kabelanschlussAend || ""} onChange={(e) => updateAufmass(originalIndex, 'kabelanschlussAend', e.target.value)} />
                       </div>
                       {(Number(m.kabelAnAbklemmenAnzahl) > 0 || Number(m.kabelanschlussAend) > 0) && (
@@ -7421,15 +7385,17 @@ const createProject = async () => {
                       <details className="aufmass-position-details aufmass-position-details-tausch jsx-style-9a703b5cf2" >
                         <summary className="jsx-style-8770820093" >📦 Positionen ÄND</summary>
                         <div className="aufmass-tausch-block jsx-style-980fcfa42c" >
-                          <span>Graben ÄND (m):</span>
+                          <span>Graben (m):</span>
                           <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929"  value={m.grabenTiefeBreiteTausch || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenTiefeBreiteTausch', e.target.value)} />
-                          <span>Kabelverlegen ÄND (m):</span>
+                          <span>Kabelverlegen (m):</span>
                           <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929"  value={m.grabenKabelverlegenTausch || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegenTausch', e.target.value)} />
-                          <span>Montagegrube ÄND (Stk):</span>
+                          <span>Montagegrube (Stk):</span>
                           <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.montagegrubeTausch || ""} onChange={(e) => updateAufmass(originalIndex, 'montagegrubeTausch', e.target.value)} />
-                          <span>Endmuffen ÄND (Stk):</span>
+                          <span>Boden-rakete für Schutzrohr bis d90 (m):</span>
+                          <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929" value={m.bodenraketeAend || ""} onChange={(e) => updateAufmass(originalIndex, 'bodenraketeAend', e.target.value)} />
+                          <span>Endmuffen (Stk):</span>
                           <input type="number" className="mast-input-base jsx-style-678fbde929"  value={m.endmuffenTausch || ""} onChange={(e) => updateAufmass(originalIndex, 'endmuffenTausch', e.target.value)} />
-                          <span className="jsx-style-eb62451034" >Graben-Oberflächen ÄND (m je Typ):</span>
+                          <span className="jsx-style-eb62451034" >Graben-Oberflächen (m je Typ):</span>
                           <div className="jsx-style-72c3e2f9a7" >{renderGrabenOberflaechenEditor(originalIndex, m, 'grabenOberflaechenAend')}</div>
                           {Number(m.montagegrubeTausch) > 0 && (
                             <div className="jsx-style-72c3e2f9a7" >{renderMontagegrubeOberflaechenEditor(originalIndex, m, 'montagegrubeOberflaechenAend', m.montagegrubeTausch)}</div>
@@ -7671,6 +7637,9 @@ const createProject = async () => {
         kabelverlegenAns: { title: "Kabelverlegen ANS (m)", total: 0, items: [] },
         kabelverlegenAend: { title: "Kabelverlegen ÄND (m)", total: 0, items: [] },
         kabelverlegenAbr: { title: "Kabelverlegen ABR (m)", total: 0, items: [] },
+        bodenraketeAns: { title: "Boden-rakete für Schutzrohr bis d90 ANS (m)", total: 0, items: [] },
+        bodenraketeAend: { title: "Boden-rakete für Schutzrohr bis d90 ÄND (m)", total: 0, items: [] },
+        bodenraketeAbr: { title: "Boden-rakete für Schutzrohr bis d90 ABR (m)", total: 0, items: [] },
         montagegrubeAns: { title: "Montagegrube ANS (Stk)", total: 0, items: [] },
         montagegrubeAend: { title: "Montagegrube ÄND (Stk)", total: 0, items: [] },
         montagegrubeAbr: { title: "Montagegrube ABR (Stk)", total: 0, items: [] },
@@ -7931,6 +7900,9 @@ const createProject = async () => {
           if (num(m.grabenKabelverlegen) > 0) { dataMueller.kabelverlegenAns.total += num(m.grabenKabelverlegen); dataMueller.kabelverlegenAns.items.push({ label: mastLabel, val: num(m.grabenKabelverlegen) }); }
           if (num(m.grabenKabelverlegenTausch) > 0) { dataMueller.kabelverlegenAend.total += num(m.grabenKabelverlegenTausch); dataMueller.kabelverlegenAend.items.push({ label: mastLabel, val: num(m.grabenKabelverlegenTausch) }); }
           if (num(m.grabenKabelverlegenDemo) > 0) { dataMueller.kabelverlegenAbr.total += num(m.grabenKabelverlegenDemo); dataMueller.kabelverlegenAbr.items.push({ label: mastLabel, val: num(m.grabenKabelverlegenDemo) }); }
+          if (num(m.bodenraketeAns) > 0) { dataMueller.bodenraketeAns.total += num(m.bodenraketeAns); dataMueller.bodenraketeAns.items.push({ label: mastLabel, val: num(m.bodenraketeAns) }); }
+          if (num(m.bodenraketeAend) > 0) { dataMueller.bodenraketeAend.total += num(m.bodenraketeAend); dataMueller.bodenraketeAend.items.push({ label: mastLabel, val: num(m.bodenraketeAend) }); }
+          if (num(m.bodenraketeAbr) > 0) { dataMueller.bodenraketeAbr.total += num(m.bodenraketeAbr); dataMueller.bodenraketeAbr.items.push({ label: mastLabel, val: num(m.bodenraketeAbr) }); }
           const netzanschlussAnsTotal = num(m.netzanschlussBis1m);
           if (netzanschlussAnsTotal > 0) {
             dataMueller.netzAns.total += netzanschlussAnsTotal;
@@ -8050,6 +8022,9 @@ const createProject = async () => {
           ...(dataObj.kabelverlegenAns.total > 0 ? [dataObj.kabelverlegenAns] : []),
           ...(dataObj.kabelverlegenAend.total > 0 ? [dataObj.kabelverlegenAend] : []),
           ...(dataObj.kabelverlegenAbr.total > 0 ? [dataObj.kabelverlegenAbr] : []),
+          ...(dataObj.bodenraketeAns.total > 0 ? [dataObj.bodenraketeAns] : []),
+          ...(dataObj.bodenraketeAend.total > 0 ? [dataObj.bodenraketeAend] : []),
+          ...(dataObj.bodenraketeAbr.total > 0 ? [dataObj.bodenraketeAbr] : []),
           ...(dataObj.netzAns.total > 0 ? [dataObj.netzAns] : []),
           ...(dataObj.kabelanschlussAns.total > 0 ? [dataObj.kabelanschlussAns] : []),
           ...(dataObj.kabel.total > 0 ? [dataObj.kabel] : []),
@@ -8075,6 +8050,7 @@ const createProject = async () => {
           'Graben ANS (m)', 'Graben ÄND (m)', 'Graben ABR (m)',
           'Montagegrube ANS (Stk)', 'Montagegrube ÄND (Stk)', 'Montagegrube ABR (Stk)',
           'Kabelverlegen ANS (m)', 'Kabelverlegen ÄND (m)', 'Kabelverlegen ABR (m)',
+          'Boden-rakete für Schutzrohr bis d90 ANS (m)', 'Boden-rakete für Schutzrohr bis d90 ÄND (m)', 'Boden-rakete für Schutzrohr bis d90 ABR (m)',
           'Netzanschluss montieren ANS', 'Kabelanschluss ANS',
           'Kabel An-/Abklemmen (Stk)', 'Kabelanschluss ÄND (Stk)',
           'Muffen montieren ANS (Stk)', 'Muffen montieren ÄND (Stk)', 'Muffen montieren ABR (Stk)',
@@ -8851,9 +8827,6 @@ const createProject = async () => {
         crews={isRestrictedUser ? crews.filter((c) => (user?.crews || []).includes(c.id)) : crews}
         scheduleEntries={scheduleEntries}
         readOnly={!can("editBauzeitenplan")}
-        onAddCrew={guardBzp(addCrew)}
-        onDeleteCrew={guardBzp(deleteCrew)}
-        onReorderCrews={guardBzp(reorderCrews)}
         onCreateEntry={guardBzp(createScheduleEntry)}
         onUpdateEntry={guardBzp(updateScheduleEntry)}
         onDeleteEntry={guardBzp(deleteScheduleEntry)}
@@ -8968,11 +8941,10 @@ const createProject = async () => {
             </div>
 
             <div role="tablist" aria-label="Einstellungen" className="jsx-style-da7f997872" >
-              {["Nachkalkulation", "Einstellungen", "Dateiordner", "Benutzer"].filter((tab) => (
+              {["Nachkalkulation", "Einstellungen", "Admin"].filter((tab) => (
                 tab === "Nachkalkulation" ? can("nachkalkulation")
-                  : tab === "Benutzer" ? can("manageUsers")
-                    : tab === "Dateiordner" ? hasAdminRole
-                      : true
+                  : tab === "Admin" ? can("manageUsers") || can("editBauzeitenplan")
+                    : true
               )).map((tab) => (
                 <button
                   key={tab}
@@ -9207,81 +9179,150 @@ const createProject = async () => {
               </div>
             )}
 
-            {settingsModalTab === "Dateiordner" && hasAdminRole && (
-              <section className="settings-file-folders">
-                <h4>Dateiordner</h4>
-                <p>Ordner und ihre Berechtigung können ausschließlich von Admins verwaltet werden.</p>
-                <form className="settings-file-folder-create" onSubmit={createFileFolder}>
-                  <input
-                    type="text"
-                    required
-                    maxLength={120}
-                    value={newFileFolderName}
-                    onChange={(event) => setNewFileFolderName(event.target.value)}
-                    placeholder="Name des Ordners"
-                  />
-                  <select
-                    value={newFileFolderLevel}
-                    onChange={(event) => setNewFileFolderLevel(Number(event.target.value))}
-                    aria-label="Sicherheitsstufe des neuen Ordners"
-                  >
-                    {allowedFileSecurityLevels.map((level) => (
-                      <option key={level} value={level}>Stufe {level}</option>
-                    ))}
-                  </select>
-                  <button type="submit">Ordner anlegen</button>
-                </form>
-                <div className="settings-file-folder-list">
-                  {fileFolders.map((folder) => (
-                    <div className="settings-file-folder-row" key={folder.id}>
-                      <span aria-hidden="true">📁</span>
+            {fileFolderPopupOpen && hasAdminRole && createPortal(
+              <div
+                className="settings-file-folder-overlay"
+                role="presentation"
+                onClick={(event) => event.stopPropagation()}
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) setFileFolderPopupOpen(false);
+                }}
+              >
+                <section
+                  className="settings-file-folder-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="settings-file-folder-title"
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.stopPropagation();
+                      setFileFolderPopupOpen(false);
+                    }
+                  }}
+                >
+                  <div className="settings-file-folder-dialog-header">
+                    <div>
+                      <h2 id="settings-file-folder-title">Dateiordner verwalten</h2>
+                      <p>Ordner und ihre Berechtigung können ausschließlich von Admins verwaltet werden.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="settings-file-folder-dialog-close"
+                      aria-label="Dateiordner schließen"
+                      onClick={() => setFileFolderPopupOpen(false)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <section className="settings-file-folders">
+                    <form className="settings-file-folder-create" onSubmit={createFileFolder}>
                       <input
                         type="text"
-                        value={folder.name}
-                        aria-label={`Name des Ordners ${folder.name}`}
-                        onChange={(event) => setFileFolders((previous) => previous.map((item) =>
-                          item.id === folder.id ? { ...item, name: event.target.value } : item
-                        ))}
-                        onBlur={(event) => {
-                          const name = event.target.value.trim();
-                          if (name) updateFileFolder(folder, { name });
-                        }}
+                        required
+                        maxLength={120}
+                        autoFocus
+                        value={newFileFolderName}
+                        onChange={(event) => setNewFileFolderName(event.target.value)}
+                        placeholder="Name des Ordners"
                       />
                       <select
-                        value={Number(folder.securityLevel) || 1}
-                        aria-label={`Berechtigung für ${folder.name}`}
-                        onChange={(event) => updateFileFolder(folder, { securityLevel: Number(event.target.value) })}
+                        value={newFileFolderLevel}
+                        onChange={(event) => setNewFileFolderLevel(Number(event.target.value))}
+                        aria-label="Sicherheitsstufe des neuen Ordners"
                       >
                         {allowedFileSecurityLevels.map((level) => (
                           <option key={level} value={level}>Stufe {level}</option>
                         ))}
                       </select>
-                      <select
-                        value={folder.defaultExpanded === false ? "false" : "true"}
-                        aria-label={`Standardzustand des Ordners ${folder.name}`}
-                        onChange={(event) => updateFileFolder(folder, { defaultExpanded: event.target.value === "true" })}
-                      >
-                        <option value="true">Aufgeklappt</option>
-                        <option value="false">Eingeklappt</option>
-                      </select>
-                      <button
-                        type="button"
-                        className="settings-file-folder-delete"
-                        onClick={() => deleteFileFolder(folder)}
-                      >
-                        Löschen
-                      </button>
+                      <button type="submit">Ordner anlegen</button>
+                    </form>
+                    <div className="settings-file-folder-list">
+                      {fileFolders.map((folder) => (
+                        <div className="settings-file-folder-row" key={folder.id}>
+                          <span aria-hidden="true">📁</span>
+                          <input
+                            type="text"
+                            value={folder.name}
+                            aria-label={`Name des Ordners ${folder.name}`}
+                            onChange={(event) => setFileFolders((previous) => previous.map((item) =>
+                              item.id === folder.id ? { ...item, name: event.target.value } : item
+                            ))}
+                            onBlur={(event) => {
+                              const name = event.target.value.trim();
+                              if (name) updateFileFolder(folder, { name });
+                            }}
+                          />
+                          <select
+                            value={Number(folder.securityLevel) || 1}
+                            aria-label={`Berechtigung für ${folder.name}`}
+                            onChange={(event) => updateFileFolder(folder, { securityLevel: Number(event.target.value) })}
+                          >
+                            {allowedFileSecurityLevels.map((level) => (
+                              <option key={level} value={level}>Stufe {level}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={folder.defaultExpanded === false ? "false" : "true"}
+                            aria-label={`Standardzustand des Ordners ${folder.name}`}
+                            onChange={(event) => updateFileFolder(folder, { defaultExpanded: event.target.value === "true" })}
+                          >
+                            <option value="true">Aufgeklappt</option>
+                            <option value="false">Eingeklappt</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="settings-file-folder-delete"
+                            aria-label={`Ordner ${folder.name} löschen`}
+                            data-tooltip={`Ordner ${folder.name} löschen`}
+                            onClick={() => deleteFileFolder(folder)}
+                          >
+                            <span aria-hidden="true">×</span>
+                          </button>
+                        </div>
+                      ))}
+                      {fileFolders.length === 0 && (
+                        <div className="settings-file-folder-empty">Noch keine Dateiordner angelegt.</div>
+                      )}
                     </div>
-                  ))}
-                  {fileFolders.length === 0 && (
-                    <div className="settings-file-folder-empty">Noch keine Dateiordner angelegt.</div>
-                  )}
-                </div>
-              </section>
+                  </section>
+                </section>
+              </div>,
+              document.body
             )}
 
-            {settingsModalTab === "Benutzer" && can("manageUsers") && (
-              <UserAdminPanel currentUserId={user?.id} rolePerms={rolePerms} onPermsChanged={loadRolePerms} />
+            {settingsModalTab === "Admin" && (can("manageUsers") || can("editBauzeitenplan")) && (
+              can("manageUsers")
+                ? (
+                  <UserAdminPanel
+                    currentUserId={user?.id}
+                    rolePerms={rolePerms}
+                    onPermsChanged={loadRolePerms}
+                    crews={crews}
+                    canManageCrews={can("editBauzeitenplan")}
+                    onCreateCrew={guardBzp(addCrew)}
+                    onDeleteCrew={guardBzp(deleteCrew)}
+                    onReorderCrews={guardBzp(reorderCrews)}
+                    canManageFileFolders={hasAdminRole}
+                    onManageFileFolders={() => {
+                      setNewFileFolderName("");
+                      setFileFolderPopupOpen(true);
+                    }}
+                  />
+                )
+                : (
+                  <div className="user-admin-panel">
+                    <h3 className="admin-section-title">Truppen</h3>
+                    <div className="admin-create-trigger-row">
+                      <CrewManagementButton
+                        crews={crews}
+                        onCreateCrew={guardBzp(addCrew)}
+                        onDeleteCrew={guardBzp(deleteCrew)}
+                        onReorderCrews={guardBzp(reorderCrews)}
+                      />
+                    </div>
+                  </div>
+                )
             )}
 
             {settingsModalTab === "Nachkalkulation" && can("nachkalkulation") && (

@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Rollen und Truppen werden über Pop-ups im Benutzerbereich verwaltet; Rollen lassen sich direkt in der Sicherheitsstufenliste sortieren und löschen.
+- Die Dateiordner-Verwaltung ist als Pop-up im Admin-Bereich erreichbar; der bisherige Tab „Benutzer“ heißt nun „Admin“.
+- Lösch-, Sperr- und Freigabeaktionen werden in der Administration kompakt als Symbole mit passenden Hinweisen angezeigt.
+- Die Boden-Rakete für Schutzrohre bis d90 kann in Metern für ANS, ÄND und ABR erfasst werden.
+- Die Aufmaß-Felder in den Bereichen ANS, ÄND und ABR zeigen diese Kürzel nicht mehr in ihren Bezeichnungen.
+
 ## 1.5.3
 
 - Der Changelog kann jederzeit in den Einstellungen geöffnet werden.
