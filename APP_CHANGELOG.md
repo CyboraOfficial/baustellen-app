@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.5.7
+
 - Im Untermenü bei Montage, Tausch und Demontage lassen sich LK- und SiKa-Mengen für Montage, Demontage und Tausch erfassen.
 
 ## 1.5.6
