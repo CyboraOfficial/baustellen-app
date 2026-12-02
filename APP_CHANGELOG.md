@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.5.6
+
 - Bei Montage, Demontage, Tausch und LK-/SiKa-Tausch gibt es ein eigenes Aufmaß-Dropdown mit zusätzlichen Feldern für Ausleger und Steckdosenanschlüsse.
 
 ## 1.5.5
