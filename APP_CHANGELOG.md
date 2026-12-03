@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.5.8
+
 - Die Scrollleiste im Einstellungsdialog ist ausgeblendet; der Inhalt bleibt scrollbar.
 - Die Balken der monatlichen Stundenübersicht zeigen Stunden mit zwei Nachkommastellen und Dezimalpunkt an.
 - Monats- und Jahresdifferenzen der Nachkalkulation sind abrufbar; je Zeitraum stehen Maximum und Minimum übereinander, die Jahresübersicht ignoriert den Datumsfilter. Klicks zeigen die zugehörigen Baustellen; Excel enthält Projekt-, Monats- und Jahresdifferenzen.
