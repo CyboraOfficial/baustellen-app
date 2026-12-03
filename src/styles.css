@@ -98,7 +98,7 @@ body,
 
 .nachkalk-monthly-diff-chart-summary > span {
   color: var(--ui-color-slate-400);
-  font-size: var(--ui-font-size-xs);
+  font-size: var(--ui-font-size-base);
 }
 
 .nachkalk-monthly-diff-track {

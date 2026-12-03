@@ -7,6 +7,7 @@
 - Monats- und Jahresdifferenzen der Nachkalkulation sind abrufbar; je Zeitraum stehen Maximum und Minimum übereinander, die Jahresübersicht ignoriert den Datumsfilter. Klicks zeigen die zugehörigen Baustellen; Excel enthält Projekt-, Monats- und Jahresdifferenzen.
 - Baustellen-Detailübersichten der Nachkalkulation zeigen zusätzlich die Differenz zum Maximum-Zielwert.
 - Die Zeitraum-Schaltflächen der Nachkalkulation haben eine dezente neutrale Hover-Hervorhebung.
+- Die Netto- und Zielangaben in der Differenzübersicht sind jetzt so groß wie die zugehörigen Maximum-/Minimum-Zeilen.
 - Die Aufmaß-Beschriftungen und Positionsüberschriften kommen ohne Emojis aus.
 - Proforma- und Status-Erinnerungen lassen sich in den persönlichen Einstellungen getrennt ein- und ausschalten.
 - Die Schaltfläche zum Entfernen einer Grabenoberfläche zeigt ein X.
