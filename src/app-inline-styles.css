@@ -1163,11 +1163,6 @@
   padding-left: 8px;
 }
 
-#root .jsx-style-5173ba0022 {
-  align-items: flex-start;
-  gap: 6px;
-}
-
 #root .jsx-style-6658e3873f {
   color: var(--ui-color-sky-400);
   font-weight: 500;
@@ -1826,11 +1821,19 @@
   width: min(1800px, 96vw);
   max-height: 90vh;
   overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background: var(--ui-color-slate-900);
   border: 1px solid var(--ui-color-slate-700);
   border-radius: 12px;
   padding: 16px;
   color: var(--ui-color-slate-200);
+}
+
+#root .jsx-style-81da730164::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 #root .jsx-style-bd34ad9072 {
@@ -2007,6 +2010,30 @@
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
+}
+
+#root .settings-reminder-controls,
+#root .settings-reminder-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#root .settings-reminder-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#root .settings-reminder-days input {
+  width: 65px;
+  min-width: 0;
+  margin: 0;
+}
+
+#root .settings-reminder-controls button:disabled,
+#root .jsx-style-dffe7c4b2b > button[role="switch"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 #root .jsx-style-386a1d4df7 {

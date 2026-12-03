@@ -2,6 +2,25 @@
 
 ## Unveröffentlicht
 
+- Die Scrollleiste im Einstellungsdialog ist ausgeblendet; der Inhalt bleibt scrollbar.
+- Die Balken der monatlichen Stundenübersicht zeigen Stunden mit zwei Nachkommastellen und Dezimalpunkt an.
+- Monats- und Jahresdifferenzen der Nachkalkulation sind abrufbar; je Zeitraum stehen Maximum und Minimum übereinander, die Jahresübersicht ignoriert den Datumsfilter. Klicks zeigen die zugehörigen Baustellen; Excel enthält Projekt-, Monats- und Jahresdifferenzen.
+- Baustellen-Detailübersichten der Nachkalkulation zeigen zusätzlich die Differenz zum Maximum-Zielwert.
+- Die Zeitraum-Schaltflächen der Nachkalkulation haben eine dezente neutrale Hover-Hervorhebung.
+- Die Aufmaß-Beschriftungen und Positionsüberschriften kommen ohne Emojis aus.
+- Proforma- und Status-Erinnerungen lassen sich in den persönlichen Einstellungen getrennt ein- und ausschalten.
+- Die Schaltfläche zum Entfernen einer Grabenoberfläche zeigt ein X.
+- Die Eingaben für eine Grabenoberfläche stehen nebeneinander in einer Zeile.
+- Grabenoberflächen unterscheiden zwischen Platten / Pflaster, Asphalt Fahrbahn und Asphalt Gehweg; bisheriger Asphalt wird als Fahrbahn übernommen.
+- Die Beschriftung „Oberfläche:“ ist ohne Emoji mittig zum Select ausgerichtet.
+- Bei Montage werden Gräben über 25 m und ihre zugeordneten Oberflächen vollständig unter ERW statt ANS abgerechnet.
+- „Kabel verlegen Graben“ wird je Mast wie der Graben bis einschließlich 25 m unter ANS und darüber unter ERW abgerechnet.
+- Bei „Netzanschluss >1m“ wird im leeren Feld „Kabel verlegen Mast“ ein Vorschlag von 1,5 m je Anschluss eingetragen.
+- Bei Montage lassen sich Kabelmaterial, Kabel verlegen und Muffenmontage getrennt für ERW erfassen und auswerten. Abhängige Aufmaßwerte werden beim Ausblenden nach Bestätigung gelöscht.
+- Die Müller-Abrechnung zeigt ANS, ÄND, ABR und ERW als eigene Abschnitte mit Positionen in Westnetz-LV-Reihenfolge; Positionstitel enthalten keine Auftragskürzel mehr und blaue Summen keine Einheit. Zul.-Einsand-Mengen werden aus Graben- und Montagegrubenpositionen abgeleitet; übrige Positionen bleiben separat sichtbar.
+- Die HSW-Abrechnung zeigt zugeordnete Positionen in der Reihenfolge und mit den Bezeichnungen der LV-Vorlage; Positionen ohne eindeutiges Aufmaßfeld werden separat aufgeführt.
+- Das Aufmaßfeld „Ausleger tauschen“ wird nicht mehr angeboten oder abgerechnet.
+
 ## 1.5.7
 
 - Im Untermenü bei Montage, Tausch und Demontage lassen sich LK- und SiKa-Mengen für Montage, Demontage und Tausch erfassen.

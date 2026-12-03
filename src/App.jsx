@@ -10,7 +10,20 @@ import { useMap } from "react-leaflet";
 import { pb } from './pocketbase'; // Punkt-Schrägstrich bedeutet: im selben Ordner
 import imageCompression from 'browser-image-compression';
 import { buildProjectTemplate, LK_SIKA_TAUSCH_ACTION } from './projectTemplate.mjs';
-import { calculateKabelSummen } from './aufmassKabel.mjs';
+import { calculateKabelSummen, addKabelverlegenGrabenPosition, getKabelverlegenMastSuggestion, calculateMuffenMontierenErw } from './aufmassKabel.mjs';
+import { addMontageGrabenPositionen } from './aufmassGraben.mjs';
+import { SURFACE_OPTIONS, GRABEN_SURFACE_OPTIONS, normalizeSurfaceType, getSurfaceLabel, normalizeGrabenSurfaceType, getMuellerSurfaceCategoryName, normalizeGrabenSurfaces, migrateGrabenSurfaces } from './aufmassOberflaechen.mjs';
+import { clearAufmassFields, getAufmassClearedFields, hasAufmassValues } from './aufmassAbhaengigkeiten.mjs';
+import { getReminderSettings, isReminderEnabled } from './reminderSettings.mjs';
+import {
+  aggregateMonthlyNetDifferences,
+  aggregateYearlyNetDifferences,
+  calculateNetDifferences,
+  getReportingPeriodDateRange,
+  resolveMonthlyReportingDate
+} from './nachkalkulationMonatlich.mjs';
+import { MUELLER_UNASSIGNED_POSITIONS, orderMuellerBillingCategories } from './abrechnungMueller.mjs';
+import { HSW_UNASSIGNED_POSITIONS, orderHswBillingCategories } from './abrechnungHsw.mjs';
 import MastBatchForm, { LEUCHTEN_DATA } from './MastBatchForm';
 import { addAufmassMasten, getMastSortKey, matchAufmassMasten, nextMastNumber, normalizeMastLabels, parseMastLabel, syncSharedMast, updateSharedMast } from './mastSync.mjs';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
@@ -480,9 +493,7 @@ const LK_SIKA_HSW_FIELDS = [
   { key: 'sikaTauschen', title: 'SiKa tauschen (Stk)' },
   { key: 'auslegerMontieren', title: 'Ausleger montieren (Stk)' },
   { key: 'auslegerDemontieren', title: 'Ausleger demontieren (Stk)' },
-  { key: 'auslegerTauschen', title: 'Ausleger tauschen (Stk)' },
   { key: 'steckdosenanschlussMontieren', title: 'Steckdosenanschluss montieren (Stk)' },
-  { key: 'steckdosenanschlussDemontieren', title: 'Steckdosenanschluss demontieren (Stk)' }
 ];
 
 const MAST_LV_POSITION_DEFS = [
@@ -621,23 +632,6 @@ const formatWorkDaysLabel = (fullDays = 0) => {
 
 const formatEuro = (value) => `${(Number(value) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR`;
 
-const SURFACE_OPTIONS = [
-  { value: "Grass", label: "Gras / Acker" },
-  { value: "Platten", label: "Platten / Pflaster" },
-  { value: "Asphalt", label: "Asphalt / Bitum" }
-];
-
-const normalizeSurfaceType = (value) => {
-  const raw = String(value || "").trim().toLowerCase();
-  if (!raw) return "Grass";
-  if (["grass", "gras", "gras/acker", "gras / acker", "gruen", "grün", "gras/ acker", "gras acker"].includes(raw)) return "Grass";
-  if (["platten", "pflaster", "platten/pflaster", "platten / pflaster"].includes(raw)) return "Platten";
-  if (["asphalt", "bitum", "asphalt/bitum", "asphalt / bitum"].includes(raw)) return "Asphalt";
-  return "Grass";
-};
-
-const getSurfaceLabel = (surface) => SURFACE_OPTIONS.find((opt) => opt.value === normalizeSurfaceType(surface))?.label || "Gras / Acker";
-
 const createExtraSurface = () => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   typ: "Platten",
@@ -662,28 +656,6 @@ const createGrabenSurface = () => ({
   typ: "Platten",
   laenge: ""
 });
-
-const normalizeGrabenSurfaces = (surfaces) => {
-  if (!Array.isArray(surfaces)) return [];
-  return surfaces
-    .filter((entry) => entry && typeof entry === "object")
-    .map((entry, idx) => ({
-      id: entry.id || `graben-${idx}`,
-      typ: normalizeSurfaceType(entry.typ),
-      laenge: entry.laenge || ""
-    }));
-};
-
-// Migriert alte Einzelwerte (ein Oberflächentyp fuer den kompletten Graben) in das neue Listenformat.
-const migrateGrabenSurfaces = (existingList, legacyTyp, legacyLaenge) => {
-  const normalized = normalizeGrabenSurfaces(existingList);
-  if (normalized.length > 0) return normalized;
-  const typ = normalizeSurfaceType(legacyTyp || "Grass");
-  if (typ === "Grass") return [];
-  const laenge = legacyLaenge || "";
-  if (!laenge || Number(String(laenge).replace(',', '.')) <= 0) return [];
-  return [{ id: `graben-legacy-${Math.random().toString(36).slice(2, 7)}`, typ, laenge }];
-};
 
 const getMastAssignedSurfaces = (mast = {}) => {
   const base = normalizeSurfaceType(mast.oberflaeche || "Grass");
@@ -1671,7 +1643,7 @@ export default function App() {
   const [chartDetailTypeFilter, setChartDetailTypeFilter] = useState("Alle");
   const [chartDetailDateFrom, setChartDetailDateFrom] =   useState(() => getCurrentYearStartDateString());
     const [chartDetailDateTo, setChartDetailDateTo] = useState(() => getTodayDateString());
-  const [chartDetailSortKey, setChartDetailSortKey] = useState("createdDate");
+  const [chartDetailSortKey, setChartDetailSortKey] = useState("reportingDate");
   const [chartDetailSortDir, setChartDetailSortDir] = useState("desc");
   const [ordersExportPopupOpen, setOrdersExportPopupOpen] = useState(false);
   const [ordersExportTypeFilter, setOrdersExportTypeFilter] = useState(["Alle"]);
@@ -1685,6 +1657,8 @@ export default function App() {
     const saved = Number(localStorage.getItem('proforma_reminder_days'));
     return Number.isFinite(saved) && saved > 0 ? saved : 14;
   });
+  const [proformaReminderEnabled, setProformaReminderEnabled] = useState(true);
+  const [statusReminderEnabled, setStatusReminderEnabled] = useState(true);
   const [settingsChartView, setSettingsChartView] = useState("timeline");
   const [bauzeitenplanOpen, setBauzeitenplanOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -2181,6 +2155,7 @@ const generiereAufmassDaten = (masten) => {
       // Restliche Felder
       aktion: m.aktion || "Montage",
       aufmassKabel: m.aufmassKabel || "",
+      aufmassKabelErw: m.aufmassKabelErw || "",
       aufmassMuffen: m.aufmassMuffen || "",
       kabelanschlussAend: m.kabelanschlussAend || "",
       kabelanschlussAbr: m.kabelanschlussAbr || "",
@@ -2206,6 +2181,8 @@ const generiereAufmassDaten = (masten) => {
       mastTypNeu: m.mastTypNeu || "",
       grabenTiefeBreite: m.grabenTiefeBreite || "",
       grabenKabelverlegen: m.grabenKabelverlegen || "",
+      grabenKabelverlegenErw: m.grabenKabelverlegenErw || "",
+      muffenMontierenErw: m.muffenMontierenErw || "",
       bodenraketeAns: m.bodenraketeAns || "",
       oberflaecheGraben: normalizeSurfaceType(m.oberflaecheGraben || "Grass"),
       grabenOberflaechenAns: migrateGrabenSurfaces(m.grabenOberflaechenAns, m.oberflaecheGraben, m.grabenTiefeBreite),
@@ -3436,11 +3413,25 @@ const sanitizeAufmassNumber = (value) => {
   return Number.isFinite(Number(absoluteValue)) ? '0' : '';
 };
 
-const updateAufmass = (index, field, value) => {
+const updateAufmass = async (index, field, value) => {
   const safeValue = sanitizeAufmassNumber(value);
   if (updateSharedMast({}, field, safeValue) && !canEditSharedMastData) {
     setAlertToast({ show: true, message: "Für gemeinsame Mastdaten sind Bearbeitungsrechte für Aufmaß und Masten erforderlich." });
     return;
+  }
+  const mast = form.aufmass?.masten?.[index];
+  if (!mast) return;
+  const clearedFields = getAufmassClearedFields(mast, field, safeValue);
+  if (hasAufmassValues(mast, clearedFields)) {
+    if (!await requestAppConfirmation(
+      "Durch diese Änderung werden abhängige Aufmaßwerte gelöscht. Möchtest du fortfahren?",
+      "Aufmaßwerte löschen?",
+      selectedProject?.id || null
+    )) return;
+    if (formRef.current.aufmass?.masten?.[index] !== mast) {
+      setAlertToast({ show: true, message: "Die Aufmaßdaten haben sich geändert. Bitte versuche es erneut." });
+      return;
+    }
   }
   setForm(prev => {
     // Sicherstellen, dass die Struktur existiert
@@ -3448,19 +3439,20 @@ const updateAufmass = (index, field, value) => {
     const neueMasten = [...(aktuellesAufmass.masten || [])];
     const aktuellerMast = neueMasten[index];
     if (!aktuellerMast) return prev;
+    const bereinigterMast = clearAufmassFields(aktuellerMast, getAufmassClearedFields(aktuellerMast, field, safeValue));
 
     if (field === 'sondersacheRinnenflussX' || field === 'sondersacheRinnenflussY') {
-      const naechsterMast = { ...aktuellerMast, [field]: safeValue };
+      const naechsterMast = { ...bereinigterMast, [field]: safeValue };
       const flaeche = calculateArea(naechsterMast.sondersacheRinnenflussX, naechsterMast.sondersacheRinnenflussY);
       naechsterMast.sondersacheRinnenfluss = flaeche > 0 ? String(flaeche) : "";
       neueMasten[index] = naechsterMast;
     } else if (field === 'sondersacheMuellerRinnenflussX' || field === 'sondersacheMuellerRinnenflussY') {
-      const naechsterMast = { ...aktuellerMast, [field]: safeValue };
+      const naechsterMast = { ...bereinigterMast, [field]: safeValue };
       const flaeche = calculateArea(naechsterMast.sondersacheMuellerRinnenflussX, naechsterMast.sondersacheMuellerRinnenflussY);
       naechsterMast.sondersacheMuellerRinnenfluss = flaeche > 0 ? String(flaeche) : "";
       neueMasten[index] = naechsterMast;
     } else {
-      neueMasten[index] = { ...aktuellerMast, [field]: safeValue };
+      neueMasten[index] = { ...bereinigterMast, [field]: safeValue };
     }
 
     const sharedChanges = updateSharedMast(aktuellerMast, field, safeValue);
@@ -3632,7 +3624,7 @@ const updateGrabenOberflaeche = (index, listField, entryIndex, field, value) => 
 
     currentList[entryIndex] = {
       ...currentList[entryIndex],
-      [field]: field === 'typ' ? normalizeSurfaceType(value) : sanitizeAufmassNumber(value)
+      [field]: field === 'typ' ? normalizeGrabenSurfaceType(value) : sanitizeAufmassNumber(value)
     };
 
     neueMasten[index] = { ...neueMasten[index], [listField]: currentList };
@@ -3655,13 +3647,14 @@ const removeGrabenOberflaeche = (index, listField, entryIndex) => {
 const renderGrabenOberflaechenEditor = (originalIndex, m, listField) => (
   <div className="jsx-style-cb61ff5731" >
     {normalizeGrabenSurfaces(m[listField]).map((entry, gIdx) => (
-      <div key={entry.id} className="jsx-style-07a9863df0" >
+      <div key={entry.id} className="jsx-style-07a9863df0 aufmass-graben-surface-row" >
         <select className="mast-input-base jsx-style-9093435a6b"  value={entry.typ} onChange={(e) => updateGrabenOberflaeche(originalIndex, listField, gIdx, 'typ', e.target.value)}>
-          {SURFACE_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
+          {entry.typ === "Grass" && <option value="Grass" disabled>Gras / Acker (Bestand)</option>}
+          {GRABEN_SURFACE_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
         </select>
         <input type="text" inputMode="decimal" placeholder="Länge" className="mast-input-base jsx-style-28e0141638"  value={entry.laenge} onChange={(e) => updateGrabenOberflaeche(originalIndex, listField, gIdx, 'laenge', e.target.value)} />
         <span className="jsx-style-ce4e2e3fde" >m</span>
-        <button type="button" onClick={() => removeGrabenOberflaeche(originalIndex, listField, gIdx)} title="Oberfläche entfernen" className="jsx-style-915b2ec15c" >-</button>
+        <button type="button" onClick={() => removeGrabenOberflaeche(originalIndex, listField, gIdx)} title="Oberfläche entfernen" aria-label="Grabenoberfläche entfernen" className="jsx-style-915b2ec15c" >×</button>
       </div>
     ))}
     <button type="button" onClick={() => addGrabenOberflaeche(originalIndex, listField)} title="Weitere Graben-Oberfläche hinzufügen" className="jsx-style-e6e98df82c" >+</button>
@@ -3804,6 +3797,7 @@ const handleInitialisiereAufmass = () => {
     lichtpunkthoehe: m.lichtpunkthoehe || "",
     lichtpunkthoeheNeu: m.lichtpunkthoehe || "",
     aufmassKabel: "",
+    aufmassKabelErw: "",
     aufmassMuffen: "",
     kabelanschlussAend: "",
     kabelanschlussAbr: "",
@@ -3827,6 +3821,8 @@ const handleInitialisiereAufmass = () => {
     grabenOberflaechenAbr: [],
     grabenTiefeBreite: "",
     grabenKabelverlegen: "",
+    grabenKabelverlegenErw: "",
+    muffenMontierenErw: "",
     bodenraketeAns: "",
     montagegrube: "",
     montagegrubeOberflaechenAns: [],
@@ -3924,6 +3920,7 @@ const openProject = (p) => {
     aktion: m.aktion || "Montage",
     lichtpunkthoehe: m.lichtpunkthoehe || "", // 👈 NEU: Lichtpunkthöhe initialisieren
     aufmassKabel: m.aufmassKabel || "",
+    aufmassKabelErw: m.aufmassKabelErw || "",
     aufmassMuffen: m.aufmassMuffen || "",
     kabelanschlussAend: m.kabelanschlussAend || "",
     kabelanschlussAbr: m.kabelanschlussAbr || "",
@@ -3939,6 +3936,8 @@ const openProject = (p) => {
     oberflaechenExtra: normalizeExtraSurfaces(m.oberflaechenExtra),
     grabenTiefeBreite: m.grabenTiefeBreite || "",
     grabenKabelverlegen: m.grabenKabelverlegen || "",
+    grabenKabelverlegenErw: m.grabenKabelverlegenErw || "",
+    muffenMontierenErw: m.muffenMontierenErw || "",
     bodenraketeAns: m.bodenraketeAns || "",
     oberflaecheGraben: normalizeSurfaceType(m.oberflaecheGraben || "Grass"),
     grabenOberflaechenAns: migrateGrabenSurfaces(m.grabenOberflaechenAns, m.oberflaecheGraben, m.grabenTiefeBreite),
@@ -4655,10 +4654,11 @@ const createProject = async () => {
 
     if (Array.isArray(parsed)) {
       const actionCounts = countMastActions(parsed);
-      return { stunden: 0, gesamtHsw: 0, gesamtMueller: 0, subKosten: 0, gesamtBrutto: 0, gesamt: 0, hourlyRate: 0, ...actionCounts };
+      return { stunden: 0, gesamtHsw: 0, gesamtMueller: 0, subKosten: 0, gesamtBrutto: 0, gesamt: 0, hourlyRate: 0, proformaRechnungWeggeschicktAm: "", ...actionCounts };
     }
 
     const nachkalk = parsed?.allgemein?.nachkalkulation || {};
+    const proformaRechnungWeggeschicktAm = parsed?.allgemein?.proformaRechnungWeggeschicktAm || "";
     const stunden = parseNumberInput(nachkalk.stunden);
     const sumHsw = parseNumberInput(nachkalk.gesamtHsw || nachkalk.summeHsw || parsed?.allgemein?.summeHsw);
     const sumMueller = parseNumberInput(nachkalk.gesamtMueller || nachkalk.summeMueller || parsed?.allgemein?.summeMueller);
@@ -4667,7 +4667,7 @@ const createProject = async () => {
     const gesamt = gesamtBrutto - subKosten;
     const hourlyRate = stunden > 0 ? gesamt / stunden : 0;
     const actionCounts = countMastActions(parsed?.masten || []);
-    return { stunden, gesamtHsw: sumHsw, gesamtMueller: sumMueller, subKosten, gesamtBrutto, gesamt, hourlyRate, ...actionCounts };
+    return { stunden, gesamtHsw: sumHsw, gesamtMueller: sumMueller, subKosten, gesamtBrutto, gesamt, hourlyRate, proformaRechnungWeggeschicktAm, ...actionCounts };
   };
 
   const parseProjectPosition = (project) => {
@@ -4691,7 +4691,7 @@ const createProject = async () => {
   const analyticsRowsAllTypesBase = projects.map((p) => {
     const stats = parseProjectAufmassStats(p);
     const position = parseProjectPosition(p);
-    const createdAt = p.created ? new Date(p.created) : null;
+    const reportingDate = resolveMonthlyReportingDate(stats.proformaRechnungWeggeschicktAm, p.created);
     return {
       id: p.id,
       name: p.name || "Unbenannt",
@@ -4700,8 +4700,7 @@ const createProject = async () => {
       city: detectCityFromAddress(p.address),
       abHsw: String(p.ab_hsw || "").trim() || "-",
       abMueller: String(p.ab_mueller || "").trim() || "-",
-      createdAt,
-      createdDate: createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt.toISOString().slice(0, 10) : "",
+      reportingDate,
       lat: position.lat,
       lng: position.lng,
       ...stats
@@ -4732,25 +4731,27 @@ const createProject = async () => {
 
   const analyticsRows = analyticsRowsBase
     .filter((row) => settingsTypeFilter === "Alle" || row.type === settingsTypeFilter)
-    .filter((row) => !settingsDateFromISO || (row.createdDate && row.createdDate >= settingsDateFromISO))
-    .filter((row) => !settingsDateToISO || (row.createdDate && row.createdDate <= settingsDateToISO))
+    .filter((row) => !settingsDateFromISO || (row.reportingDate && row.reportingDate >= settingsDateFromISO))
+    .filter((row) => !settingsDateToISO || (row.reportingDate && row.reportingDate <= settingsDateToISO))
     .sort((a, b) => {
       if (settingsSortBy === "hourly-desc") return b.hourlyRate - a.hourlyRate;
       if (settingsSortBy === "hourly-asc") return a.hourlyRate - b.hourlyRate;
-      if (settingsSortBy === "date-asc") {
-        const aMs = a.createdAt ? a.createdAt.getTime() : 0;
-        const bMs = b.createdAt ? b.createdAt.getTime() : 0;
-        return aMs - bMs;
-      }
-      const aMs = a.createdAt ? a.createdAt.getTime() : 0;
-      const bMs = b.createdAt ? b.createdAt.getTime() : 0;
-      return bMs - aMs;
+      const dateOrder = (a.reportingDate || "").localeCompare(b.reportingDate || "");
+      return settingsSortBy === "date-asc" ? dateOrder : -dateOrder;
     });
 
   const analyticsRowsByTypeChart = analyticsRowsAllTypesBase
     .filter((row) => settingsTypeFilter === "Alle" || row.type === settingsTypeFilter)
-    .filter((row) => !settingsDateFromISO || (row.createdDate && row.createdDate >= settingsDateFromISO))
-    .filter((row) => !settingsDateToISO || (row.createdDate && row.createdDate <= settingsDateToISO));
+    .filter((row) => !settingsDateFromISO || (row.reportingDate && row.reportingDate >= settingsDateFromISO))
+    .filter((row) => !settingsDateToISO || (row.reportingDate && row.reportingDate <= settingsDateToISO));
+
+  const monthlyDifferenceRows = analyticsRowsBase
+    .filter((row) => settingsTypeFilter === "Alle" || row.type === settingsTypeFilter)
+    .filter((row) => !settingsDateFromISO || (row.reportingDate && row.reportingDate >= settingsDateFromISO))
+    .filter((row) => !settingsDateToISO || (row.reportingDate && row.reportingDate <= settingsDateToISO));
+
+  const yearlyDifferenceRows = analyticsRowsBase
+    .filter((row) => settingsTypeFilter === "Alle" || row.type === settingsTypeFilter);
 
   const getWeightedHourlyRate = (rows = []) => {
     const totals = rows.reduce((acc, row) => {
@@ -5173,6 +5174,7 @@ const createProject = async () => {
   // Geräteübergreifende Synchronisierung der Einstellungen über PocketBase (user_settings)
   const buildSettingsPayload = (source) => ({
     proformaReminderDays: Number(source.proformaReminderDays),
+    ...getReminderSettings(source),
     companyLat: String(source.companyLat ?? ''),
     companyLng: String(source.companyLng ?? ''),
     clusterEnabled: source.clusterEnabled !== false && source.clusterEnabled !== 'false',
@@ -5184,6 +5186,8 @@ const createProject = async () => {
   });
   const currentSettingsPayload = buildSettingsPayload({
     proformaReminderDays,
+    proformaReminderEnabled,
+    statusReminderEnabled,
     companyLat: settingsCompanyLat,
     companyLng: settingsCompanyLng,
     clusterEnabled: settingsClusterEnabled,
@@ -5196,9 +5200,13 @@ const createProject = async () => {
   const currentSettingsJson = JSON.stringify(currentSettingsPayload);
   const settingsPayloadRef = useRef(currentSettingsPayload);
   settingsPayloadRef.current = currentSettingsPayload;
+  const settingsUserIdRef = useRef(user?.id);
+  settingsUserIdRef.current = user?.id;
   const settingsRecordIdRef = useRef(null);
   const settingsSyncedJsonRef = useRef(null);
   const [settingsSyncReadyFor, setSettingsSyncReadyFor] = useState(null);
+  const [reminderSettingsLoadedFor, setReminderSettingsLoadedFor] = useState(null);
+  const [settingsSyncError, setSettingsSyncError] = useState("");
 
   useEffect(() => {
     const userId = user?.id;
@@ -5208,6 +5216,10 @@ const createProject = async () => {
     settingsRecordIdRef.current = null;
     settingsSyncedJsonRef.current = null;
     setSettingsSyncReadyFor(null);
+    setReminderSettingsLoadedFor(null);
+    setSettingsSyncError("");
+    setProformaReminderEnabled(true);
+    setStatusReminderEnabled(true);
     if (!userId) {
       setTooltipsEnabled(true);
       return undefined;
@@ -5219,6 +5231,7 @@ const createProject = async () => {
       const merged = buildSettingsPayload({
         ...settingsPayloadRef.current,
         ...data,
+        ...getReminderSettings(data),
         tooltipsEnabled: Object.prototype.hasOwnProperty.call(data, 'tooltipsEnabled')
           ? data.tooltipsEnabled
           : true
@@ -5231,6 +5244,8 @@ const createProject = async () => {
       merged.geoCellSizeKm = valid(merged.geoCellSizeKm, current.geoCellSizeKm);
       settingsSyncedJsonRef.current = JSON.stringify(merged);
       setProformaReminderDays(merged.proformaReminderDays);
+      setProformaReminderEnabled(merged.proformaReminderEnabled);
+      setStatusReminderEnabled(merged.statusReminderEnabled);
       setSettingsCompanyLat(merged.companyLat);
       setSettingsCompanyLng(merged.companyLng);
       setSettingsClusterEnabled(merged.clusterEnabled);
@@ -5250,6 +5265,7 @@ const createProject = async () => {
           applyRemote(records[0].data);
         }
         unsubscribe = await collection.subscribe('*', (event) => {
+          if (!active) return;
           const record = event?.record;
           if (!record || record.user !== userId) return;
           if (event.action === 'delete') {
@@ -5257,7 +5273,7 @@ const createProject = async () => {
             return;
           }
           settingsRecordIdRef.current = record.id;
-          if (JSON.stringify(buildSettingsPayload({ ...settingsPayloadRef.current, ...record.data })) === settingsSyncedJsonRef.current) return;
+          if (JSON.stringify(buildSettingsPayload({ ...settingsPayloadRef.current, ...record.data, ...getReminderSettings(record.data) })) === settingsSyncedJsonRef.current) return;
           applyRemote(record.data);
         });
         if (!active) {
@@ -5265,8 +5281,13 @@ const createProject = async () => {
           return;
         }
         setSettingsSyncReadyFor(userId);
+        setReminderSettingsLoadedFor(userId);
       } catch (error) {
-        if (active) console.error('Einstellungen konnten nicht synchronisiert werden:', error);
+        if (active) {
+          console.error('Einstellungen konnten nicht synchronisiert werden:', error);
+          setSettingsSyncError("Einstellungen konnten nicht synchronisiert werden.");
+          setReminderSettingsLoadedFor(userId);
+        }
       }
     };
     init();
@@ -5282,39 +5303,52 @@ const createProject = async () => {
     if (!userId || settingsSyncReadyFor !== userId) return undefined;
     if (settingsSyncedJsonRef.current === currentSettingsJson) return undefined;
 
+    let active = true;
     const timer = window.setTimeout(async () => {
       const collection = pb.collection('user_settings');
       const payload = settingsPayloadRef.current;
       const json = JSON.stringify(payload);
+      let recordId = settingsRecordIdRef.current;
       try {
-        if (settingsRecordIdRef.current) {
-          const recordId = settingsRecordIdRef.current;
+        if (recordId) {
           try {
             await collection.update(recordId, { user: userId, data: payload }, { requestKey: null });
           } catch (error) {
             if (error?.status !== 404) throw error;
+            if (settingsUserIdRef.current !== userId) return;
             // Datensatz per Filter neu suchen, bevor ein neuer angelegt wird (Unique-Index auf user)
             const existing = await collection.getFullList({ filter: `user = "${userId}"`, requestKey: null });
-            settingsRecordIdRef.current = existing[0]?.id || null;
-            if (settingsRecordIdRef.current) {
-              await collection.update(settingsRecordIdRef.current, { user: userId, data: payload }, { requestKey: null });
+            if (settingsUserIdRef.current !== userId) return;
+            recordId = existing[0]?.id || null;
+            settingsRecordIdRef.current = recordId;
+            if (recordId) {
+              await collection.update(recordId, { user: userId, data: payload }, { requestKey: null });
             }
           }
         }
-        if (!settingsRecordIdRef.current) {
+        if (settingsUserIdRef.current !== userId) return;
+        if (!recordId) {
           const record = await collection.create({ user: userId, data: payload }, { requestKey: null });
+          if (settingsUserIdRef.current !== userId) return;
           settingsRecordIdRef.current = record.id;
         }
-        settingsSyncedJsonRef.current = json;
+        if (active) {
+          settingsSyncedJsonRef.current = json;
+          setSettingsSyncError("");
+        }
       } catch (error) {
         console.error('Einstellungen konnten nicht gespeichert werden:', error);
+        if (active) setSettingsSyncError("Einstellungen konnten nicht gespeichert werden.");
       }
     }, 600);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [currentSettingsJson, settingsSyncReadyFor, user?.id]);
 
   const exportAnalyticsToExcel = async () => {
-    if (analyticsRows.length === 0) {
+    if (analyticsRows.length === 0 && monthlyDifferenceRows.length === 0 && yearlyDifferenceRows.length === 0) {
       setToast("Keine Daten fuer Excel-Export vorhanden");
       scheduleToastDismiss(2200);
       return;
@@ -5332,35 +5366,51 @@ const createProject = async () => {
 
     const workbook = XLSX.utils.book_new();
 
-    const exportRows = analyticsRows.map((item) => ({
-      Projekt: item.name,
-      Typ: item.type,
-      Stadt: item.city,
-      Datum: item.createdAt ? item.createdAt.toLocaleDateString('de-DE') : '-',
-      Stunden: Number(item.stunden.toFixed(2)),
-      HSW_EUR: Number(item.gesamtHsw.toFixed(2)),
-      Mueller_EUR: Number(item.gesamtMueller.toFixed(2)),
-      Subkosten_EUR: Number((item.subKosten || 0).toFixed(2)),
-      Gesamt_Brutto_EUR: Number(((item.gesamtBrutto ?? (item.gesamtHsw + item.gesamtMueller)) || 0).toFixed(2)),
-      Gesamt_Netto_EUR: Number(item.gesamt.toFixed(2)),
-      Stundenlohn_EUR_h: Number(item.hourlyRate.toFixed(2)),
-      Masten_Montage: item.montageCount || 0,
-      Masten_Demontage: item.demontageCount || 0
-    }));
+    const exportRows = analyticsRows.map((item) => {
+      const differences = calculateNetDifferences(
+        item.gesamt,
+        item.stunden,
+        MIN_HOURLY_RATE,
+        VERY_GOOD_HOURLY_RATE
+      );
+      return {
+        Projekt: item.name,
+        Typ: item.type,
+        Stadt: item.city,
+        "Proforma-/Erstellungsdatum": item.reportingDate
+          ? `${item.reportingDate.slice(8, 10)}.${item.reportingDate.slice(5, 7)}.${item.reportingDate.slice(0, 4)}`
+          : '-',
+        Stunden: Number(item.stunden.toFixed(2)),
+        HSW_EUR: Number(item.gesamtHsw.toFixed(2)),
+        Mueller_EUR: Number(item.gesamtMueller.toFixed(2)),
+        Subkosten_EUR: Number((item.subKosten || 0).toFixed(2)),
+        Gesamt_Brutto_EUR: Number(((item.gesamtBrutto ?? (item.gesamtHsw + item.gesamtMueller)) || 0).toFixed(2)),
+        Gesamt_Netto_EUR: Number(item.gesamt.toFixed(2)),
+        Differenz_Minimum_EUR: differences.differenceToMinimum,
+        Differenz_Maximum_EUR: differences.differenceToMaximum,
+        Stundenlohn_EUR_h: Number(item.hourlyRate.toFixed(2)),
+        Masten_Montage: item.montageCount || 0,
+        Masten_Demontage: item.demontageCount || 0
+      };
+    });
 
     const dataSheet = XLSX.utils.json_to_sheet(exportRows);
     dataSheet['!cols'] = [
-      { wch: 34 }, { wch: 16 }, { wch: 14 }, { wch: 12 },
+      { wch: 34 }, { wch: 16 }, { wch: 14 }, { wch: 26 },
       { wch: 10 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
-      { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 18 }
+      { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 },
+      { wch: 14 }, { wch: 16 }, { wch: 18 }
     ];
     XLSX.utils.book_append_sheet(workbook, dataSheet, 'Baustellen');
 
     const summaryRows = [
       { Kennzahl: 'Filter Typ', Wert: settingsTypeFilter },
-      { Kennzahl: 'Von Datum', Wert: settingsDateFrom || '-' },
-      { Kennzahl: 'Bis Datum', Wert: settingsDateTo || '-' },
+      { Kennzahl: 'Von Proforma-/Erstellungsdatum', Wert: settingsDateFrom || '-' },
+      { Kennzahl: 'Bis Proforma-/Erstellungsdatum', Wert: settingsDateTo || '-' },
+      { Kennzahl: 'Jahresübersicht: Datumsfilter', Wert: 'Nicht angewendet' },
       { Kennzahl: 'Anzahl Datensaetze', Wert: analyticsRows.length },
+      { Kennzahl: 'Baustellen in Monatsdifferenzen', Wert: monthlyDifferenceRows.length },
+      { Kennzahl: 'Baustellen in Jahresdifferenzen', Wert: yearlyDifferenceRows.length },
       { Kennzahl: 'Gewichteter Stundenlohn', Wert: Number(overviewAverageRate.toFixed(2)) },
       { Kennzahl: `Anzahl >= ${NORMAL_HOURLY_RATE.toFixed(1)} EUR/h (Gut+)`, Wert: overviewProfitabelCount },
       { Kennzahl: `Anzahl >= ${VERY_GOOD_HOURLY_RATE.toFixed(1)} EUR/h (Sehr gut)`, Wert: overviewVeryGoodCount },
@@ -5371,14 +5421,50 @@ const createProject = async () => {
     summarySheet['!cols'] = [{ wch: 34 }, { wch: 18 }];
     XLSX.utils.book_append_sheet(workbook, summarySheet, 'Uebersicht');
 
+    const differenceSheetHeaders = [
+      'Zeitraum',
+      'Baustellen',
+      'Stunden',
+      'Netto_Ist_EUR',
+      'Minimum_Ziel_EUR',
+      'Differenz_Minimum_EUR',
+      'Maximum_Ziel_EUR',
+      'Differenz_Maximum_EUR'
+    ];
+    const createDifferenceSheet = (items, periodType) => {
+      const rows = items.map((item) => {
+        const period = periodType === 'month'
+          ? `${item.key.slice(5, 7)}.${item.key.slice(0, 4)}`
+          : item.key;
+        return [
+          period,
+          item.count,
+          Number(item.totalHours.toFixed(2)),
+          item.totalNet,
+          item.minimumTarget,
+          item.differenceToMinimum,
+          item.maximumTarget,
+          item.differenceToMaximum
+        ];
+      });
+      const sheet = XLSX.utils.aoa_to_sheet([differenceSheetHeaders, ...rows]);
+      sheet['!cols'] = [
+        { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 16 },
+        { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 22 }
+      ];
+      return sheet;
+    };
+    XLSX.utils.book_append_sheet(workbook, createDifferenceSheet(monthlyDifferenceData, 'month'), 'Monatsdifferenzen');
+    XLSX.utils.book_append_sheet(workbook, createDifferenceSheet(yearlyDifferenceData, 'year'), 'Jahresdifferenzen');
+
     const dateTag = new Date().toISOString().slice(0, 10);
     XLSX.writeFile(workbook, `Nachkalkulation_${dateTag}.xlsx`);
   };
 
   const timelineData = Object.values(
     analyticsRows.reduce((acc, row) => {
-      if (!row.createdDate) return acc;
-      const monthKey = row.createdDate.slice(0, 7);
+      if (!row.reportingDate) return acc;
+      const monthKey = row.reportingDate.slice(0, 7);
       if (!acc[monthKey]) acc[monthKey] = { key: monthKey, totalNet: 0, totalHours: 0, count: 0 };
       acc[monthKey].totalNet += Number(row.gesamt) || 0;
       acc[monthKey].totalHours += Number(row.stunden) || 0;
@@ -5439,14 +5525,33 @@ const createProject = async () => {
 
   const monthlyVolumeData = Object.values(
     analyticsRowsByTypeChart.reduce((acc, row) => {
-      if (!row.createdDate) return acc;
-      const monthKey = row.createdDate.slice(0, 7);
+      if (!row.reportingDate) return acc;
+      const monthKey = row.reportingDate.slice(0, 7);
       if (!acc[monthKey]) acc[monthKey] = { key: monthKey, totalHours: 0, count: 0 };
       acc[monthKey].totalHours += row.stunden;
       acc[monthKey].count += 1;
       return acc;
     }, {})
   ).sort((a, b) => a.key.localeCompare(b.key));
+  const monthlyDifferenceData = aggregateMonthlyNetDifferences(
+    monthlyDifferenceRows,
+    MIN_HOURLY_RATE,
+    VERY_GOOD_HOURLY_RATE
+  );
+  const yearlyDifferenceData = aggregateYearlyNetDifferences(
+    yearlyDifferenceRows,
+    MIN_HOURLY_RATE,
+    VERY_GOOD_HOURLY_RATE
+  );
+  const getDifferenceScale = (items) => Math.max(
+    1,
+    ...items.flatMap((item) => [
+      Math.abs(item.differenceToMaximum),
+      Math.abs(item.differenceToMinimum)
+    ])
+  );
+  const monthlyDifferenceScale = getDifferenceScale(monthlyDifferenceData);
+  const yearlyDifferenceScale = getDifferenceScale(yearlyDifferenceData);
 
   const timelineMax = Math.max(1, ...timelineData.map((item) => item.avgRate));
   const cityMax = Math.max(1, ...cityData.map((item) => item.avgRate));
@@ -5637,17 +5742,136 @@ const createProject = async () => {
 
   const geoMapBoundsKey = `${settingsTypeFilter}|${settingsDateFromISO}|${settingsDateToISO}|${settingsCompanyLat}|${settingsCompanyLng}|${heatmapGeoPoints.length}`;
 
-  const openChartDetail = (title, rows) => {
+  const openChartDetail = (title, rows, dateRange = {}) => {
     setChartDetailTitle(title);
-    setChartDetailRows(Array.isArray(rows) ? rows : []);
+    setChartDetailRows(Array.isArray(rows)
+      ? rows.map((row) => ({
+        ...row,
+        differenceToMaximum: calculateNetDifferences(
+          row.gesamt,
+          row.stunden,
+          MIN_HOURLY_RATE,
+          VERY_GOOD_HOURLY_RATE
+        ).differenceToMaximum
+      }))
+      : []);
     setChartDetailSearch("");
     setChartDetailStatusFilter("Alle");
     setChartDetailTypeFilter("Alle");
-    setChartDetailDateFrom(getCurrentYearStartDateString());
-    setChartDetailDateTo(getTodayDateString());
-    setChartDetailSortKey("createdDate");
+    setChartDetailDateFrom(dateRange.dateFrom || getCurrentYearStartDateString());
+    setChartDetailDateTo(dateRange.dateTo || getTodayDateString());
+    setChartDetailSortKey("reportingDate");
     setChartDetailSortDir("desc");
     setChartDetailOpen(true);
+  };
+
+  const getChartDetailDateRange = (periodKey, periodType) => {
+    const range = getReportingPeriodDateRange(periodKey, periodType);
+    if (!range) return undefined;
+    return {
+      dateFrom: normalizeDateValue(range.from),
+      dateTo: normalizeDateValue(range.to)
+    };
+  };
+
+  const openDifferencePeriodDetails = (periodKey, periodType) => {
+    const sourceRows = periodType === 'month' ? monthlyDifferenceRows : yearlyDifferenceRows;
+    const detailRows = sourceRows.filter((row) => row.reportingDate?.startsWith(periodKey));
+    const periodLabel = periodType === 'month'
+      ? `${periodKey.slice(5, 7)}.${periodKey.slice(0, 4)}`
+      : periodKey;
+    openChartDetail(
+      `${periodType === 'month' ? 'Monat' : 'Jahr'} ${periodLabel} (${detailRows.length})`,
+      detailRows,
+      getChartDetailDateRange(periodKey, periodType)
+    );
+  };
+
+  const renderDifferencePeriodCharts = (items, periodType, differenceScale) => {
+    const isMonthly = periodType === 'month';
+
+    return (
+      <>
+        <h4 className="jsx-style-e919a4a93f">
+          {isMonthly ? 'Monatliche Differenzen' : 'Jahresübersicht'}: Minimum und Maximum
+        </h4>
+        <div className="nachkalk-monthly-diff-legend">
+          {isMonthly
+            ? 'Netto-Istsumme minus Zielwert.'
+            : 'Von-/Bis-Datumsfilter wird ignoriert; der Typ-Filter bleibt aktiv.'}
+          {' '}Grün = Plus, Rot = Minus. Auf Zeitraum klicken für Baustellen.
+        </div>
+        {items.length > 0 ? (
+          <div className="nachkalk-monthly-diff-list">
+            {items.map((item) => {
+              const periodLabel = isMonthly
+                ? `${item.key.slice(5, 7)}.${item.key.slice(0, 4)}`
+                : item.key;
+
+              return (
+                <div className="nachkalk-monthly-diff-month" key={item.key}>
+                  <button
+                    type="button"
+                    className="nachkalk-monthly-diff-period"
+                    onClick={() => openDifferencePeriodDetails(item.key, periodType)}
+                    title="Baustellen in diesem Zeitraum anzeigen"
+                  >
+                    <strong>{periodLabel}</strong>
+                    <span>{item.count} {item.count === 1 ? 'Baustelle' : 'Baustellen'}</span>
+                  </button>
+                  <div className="nachkalk-monthly-diff-charts">
+                    {[
+                      {
+                        key: 'maximum',
+                        label: 'Maximum',
+                        hourlyRate: VERY_GOOD_HOURLY_RATE,
+                        target: item.maximumTarget,
+                        difference: item.differenceToMaximum
+                      },
+                      {
+                        key: 'minimum',
+                        label: 'Minimum',
+                        hourlyRate: MIN_HOURLY_RATE,
+                        target: item.minimumTarget,
+                        difference: item.differenceToMinimum
+                      }
+                    ].map((chart) => {
+                      const barWidth = Math.min(50, (Math.abs(chart.difference) / differenceScale) * 50);
+                      const differenceTone = chart.difference > 0 ? 'positive' : chart.difference < 0 ? 'negative' : 'neutral';
+
+                      return (
+                        <div className="nachkalk-monthly-diff-chart" key={chart.key}>
+                          <div className="nachkalk-monthly-diff-chart-summary">
+                            <strong>{chart.label} ({chart.hourlyRate.toFixed(2)} EUR/h)</strong>
+                            <span>Netto: {formatEuro(item.totalNet)} · Ziel: {formatEuro(chart.target)}</span>
+                            <strong className={`nachkalk-monthly-diff-value ${differenceTone}`}>
+                              {chart.difference > 0 ? '+' : ''}{formatEuro(chart.difference)}
+                            </strong>
+                          </div>
+                          <div className="nachkalk-monthly-diff-track">
+                            <span
+                              className={`nachkalk-monthly-diff-bar ${differenceTone}`}
+                              style={{
+                                left: chart.difference < 0 ? `${50 - barWidth}%` : '50%',
+                                width: `${barWidth}%`
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="jsx-style-26123368f0">
+            Keine Nachkalkulationsdaten im aktuellen Filter.
+          </div>
+        )}
+      </>
+    );
   };
 
   const toggleChartDetailSort = (key) => {
@@ -5656,7 +5880,14 @@ const createProject = async () => {
       return;
     }
     setChartDetailSortKey(key);
-    setChartDetailSortDir(key === "hourlyRate" || key === "stunden" || key === "createdDate" ? "desc" : "asc");
+    setChartDetailSortDir(
+      key === "hourlyRate" ||
+      key === "stunden" ||
+      key === "differenceToMaximum" ||
+      key === "reportingDate"
+        ? "desc"
+        : "asc"
+    );
   };
 
   const chartDetailDateFromISO = normalizeDateFilterInputToISO(chartDetailDateFrom);
@@ -5669,8 +5900,8 @@ const createProject = async () => {
   const chartDetailFilteredRows = chartDetailRows
     .filter((row) => chartDetailStatusFilter === "Alle" || row.status === chartDetailStatusFilter)
     .filter((row) => chartDetailTypeFilter === "Alle" || row.type === chartDetailTypeFilter)
-    .filter((row) => !chartDetailDateFromISO || (row.createdDate && row.createdDate >= chartDetailDateFromISO))
-    .filter((row) => !chartDetailDateToISO || (row.createdDate && row.createdDate <= chartDetailDateToISO))
+    .filter((row) => !chartDetailDateFromISO || (row.reportingDate && row.reportingDate >= chartDetailDateFromISO))
+    .filter((row) => !chartDetailDateToISO || (row.reportingDate && row.reportingDate <= chartDetailDateToISO))
     .filter((row) => {
       if (!chartDetailSearchNeedle) return true;
       const haystack = [
@@ -5680,20 +5911,22 @@ const createProject = async () => {
         row.city,
         row.abHsw,
         row.abMueller,
-        row.createdDate
+        row.reportingDate
       ].map((value) => String(value || "").toLowerCase()).join(" ");
       return haystack.includes(chartDetailSearchNeedle);
     })
     .sort((a, b) => {
       const direction = chartDetailSortDir === "asc" ? 1 : -1;
 
-      if (chartDetailSortKey === "createdDate") {
-        const aMs = a.createdAt ? a.createdAt.getTime() : 0;
-        const bMs = b.createdAt ? b.createdAt.getTime() : 0;
-        return (aMs - bMs) * direction;
+      if (chartDetailSortKey === "reportingDate") {
+        return (a.reportingDate || "").localeCompare(b.reportingDate || "") * direction;
       }
 
-      if (chartDetailSortKey === "hourlyRate" || chartDetailSortKey === "stunden") {
+      if (
+        chartDetailSortKey === "hourlyRate" ||
+        chartDetailSortKey === "stunden" ||
+        chartDetailSortKey === "differenceToMaximum"
+      ) {
         const aNum = Number(a[chartDetailSortKey] || 0);
         const bNum = Number(b[chartDetailSortKey] || 0);
         return (aNum - bNum) * direction;
@@ -5719,6 +5952,7 @@ const createProject = async () => {
     ? matchAufmassMasten(form.aufmass?.masten || [], form.masten || [])
     : [];
   const kabelSummen = calculateKabelSummen(form.aufmass?.masten);
+  const muffenErw = calculateMuffenMontierenErw(form.aufmass?.masten);
   const dialogRelatedProject = appDialog?.relatedProjectId
     ? projects.find((project) => project.id === appDialog.relatedProjectId)
       || (selectedProject?.id === appDialog.relatedProjectId ? selectedProject : null)
@@ -5780,7 +6014,8 @@ const createProject = async () => {
     }
   });
   const notificationDismissalsReady = !!user?.id && notificationDismissalsLoadedFor === user.id;
-  const visibleNotifications = notificationDismissalsReady ? notifications.filter((n) => {
+  const visibleNotifications = notificationDismissalsReady && reminderSettingsLoadedFor === user?.id ? notifications.filter((n) => {
+    if (!isReminderEnabled(n.type, { proformaReminderEnabled, statusReminderEnabled })) return false;
     // Nur Hinweise anzeigen, die die Rolle auch sehen bzw. umsetzen darf.
     if (n.type === "done" || n.type === "start") {
       if (!can("bauzeitenplan") || !canEditTab("Allgemein")) return false;
@@ -6714,7 +6949,7 @@ const createProject = async () => {
     {/* 1. ALLGEMEIN SEKTION */}
     <div className="aufmass-allgemein-row">
       <div className="aufmass-inline-field aufmass-inline-field-transport">
-        <span className="aufmass-section-title">🚛 Transport:</span>
+        <span className="aufmass-section-title">Transport:</span>
         <input
           type="text"
           inputMode="decimal"
@@ -6726,7 +6961,7 @@ const createProject = async () => {
       </div>
 
       <div className="aufmass-inline-field aufmass-inline-field-info">
-        <span className="aufmass-section-title">📝 Infos:</span>
+        <span className="aufmass-section-title">Infos:</span>
         <textarea
           rows={1}
           className="mast-input-base aufmass-input aufmass-autogrow"
@@ -6741,7 +6976,7 @@ const createProject = async () => {
       </div>
 
       <div className="aufmass-date-field">
-        <span className="aufmass-section-title">📏 Einmessung weggeschickt:</span>
+        <span className="aufmass-section-title">Einmessung weggeschickt:</span>
         <div className="aufmass-date-controls">
           <input
             type="text"
@@ -6764,7 +6999,7 @@ const createProject = async () => {
       </div>
 
       <div className="aufmass-date-field">
-        <span className="aufmass-section-title">📦 Materialbuchung erfolgt:</span>
+        <span className="aufmass-section-title">Materialbuchung erfolgt:</span>
         <div className="aufmass-date-controls">
           <input
             type="text"
@@ -6787,7 +7022,7 @@ const createProject = async () => {
       </div>
 
       <div className="aufmass-date-field">
-        <span className="aufmass-section-title">🧾 Proforma Rechnung weggeschickt:</span>
+        <span className="aufmass-section-title">Proforma Rechnung weggeschickt:</span>
         <div className="aufmass-date-controls">
           <input
             type="text"
@@ -6818,7 +7053,7 @@ const createProject = async () => {
       </button>
 
       <details className="aufmass-summen-details">
-        <summary className="aufmass-summen-summary">📦 Summen</summary>
+        <summary className="aufmass-summen-summary">Summen</summary>
         <div className="aufmass-summen-content">
           <table className="jsx-style-f64e235f9e" >
             <thead>
@@ -6827,6 +7062,7 @@ const createProject = async () => {
                 <th className="jsx-style-dd65ba4af1" >ANS</th>
                 <th className="jsx-style-431fbe98ce" >ÄND</th>
                 <th className="jsx-style-83ce6ffe12" >ABR</th>
+                <th className="jsx-style-dd65ba4af1" >ERW</th>
                 <th className="jsx-style-7957a29b1a" >Gesamt</th>
               </tr>
             </thead>
@@ -6841,6 +7077,9 @@ const createProject = async () => {
                 </td>
                 <td className="jsx-style-3e8db55f00" >
                   {kabelSummen.abr}
+                </td>
+                <td className="jsx-style-4a19539f1a" >
+                  {kabelSummen.erw}
                 </td>
                 <td className="jsx-style-b0e47dd93c" >
                   {kabelSummen.gesamt}
@@ -6857,8 +7096,9 @@ const createProject = async () => {
                 <td className="jsx-style-3e8db55f00" >
                   {Array.isArray(form.aufmass?.masten) ? form.aufmass.masten.reduce((sum, m) => sum + (Number(m.muffenMontierenDemo) || 0), 0) : 0}
                 </td>
+                <td className="jsx-style-4a19539f1a" >{muffenErw.total}</td>
                 <td className="jsx-style-b0e47dd93c" >
-                  {Array.isArray(form.aufmass?.masten) ? form.aufmass.masten.reduce((sum, m) => sum + (Number(m.muffenMontierenBis1m) || 0) + (Number(m.muffenMontierenUeber1m) || 0) + (Number(m.muffenMontierenDemo) || 0) + (Number(m.muffenMontierenTausch) || 0), 0) : 0}
+                  {muffenErw.total + (Array.isArray(form.aufmass?.masten) ? form.aufmass.masten.reduce((sum, m) => sum + (Number(m.muffenMontierenBis1m) || 0) + (Number(m.muffenMontierenUeber1m) || 0) + (Number(m.muffenMontierenDemo) || 0) + (Number(m.muffenMontierenTausch) || 0), 0) : 0)}
                 </td>
               </tr>
               <tr>
@@ -6872,6 +7112,7 @@ const createProject = async () => {
                 <td className="jsx-style-3e8db55f00" >
                   {Array.isArray(form.aufmass?.masten) ? form.aufmass.masten.reduce((sum, m) => sum + (Number(m.endmuffenDemo) || 0), 0) : 0}
                 </td>
+                <td className="jsx-style-4a19539f1a" >0</td>
                 <td className="jsx-style-b0e47dd93c" >
                   {Array.isArray(form.aufmass?.masten) ? form.aufmass.masten.reduce((sum, m) => sum + (Number(m.endmuffenAns) || 0) + (Number(m.endmuffenTausch) || 0) + (Number(m.endmuffenDemo) || 0), 0) : 0}
                 </td>
@@ -7013,33 +7254,32 @@ const createProject = async () => {
               <div className="aufmass-grid-2col">
                 <div className="aufmass-inner-block">
                   <div className="aufmass-row-justify">
-                    <div className="aufmass-flex-center jsx-style-5173ba0022" >
-                      <span className="jsx-style-6658e3873f" >🪵 Oberfläche:</span>
-                      <div className="jsx-style-7da84b59f4" >
-                        <div className="aufmass-flex-center jsx-style-8778cad17d" >
-                          <select className="mast-input-base jsx-style-a21b1ebfcf"  value={normalizeSurfaceType(m.oberflaeche || "Grass")} onChange={(e) => updateAufmass(originalIndex, 'oberflaeche', normalizeSurfaceType(e.target.value))}>
-                            {SURFACE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>{opt.label}</option>
-                            ))}
-                          </select>
+                    <div className="jsx-style-7da84b59f4" >
+                      <div className="aufmass-flex-center jsx-style-8778cad17d" >
+                        <span className="jsx-style-6658e3873f" >Oberfläche:</span>
+                        <select className="mast-input-base jsx-style-a21b1ebfcf"  value={normalizeSurfaceType(m.oberflaeche || "Grass")} onChange={(e) => updateAufmass(originalIndex, 'oberflaeche', normalizeSurfaceType(e.target.value))}>
+                          {SURFACE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
 
-                          {normalizeSurfaceType(m.oberflaeche || "Grass") !== "Grass" && (
-                            <>
-                              <input type="text" inputMode="decimal" placeholder="X" className="mast-input-base jsx-style-4db5932d34"  value={m.oberflaecheX || ""} onChange={(e) => updateAufmass(originalIndex, 'oberflaecheX', e.target.value)} />
-                              <span className="aufmass-text-subtle">×</span>
-                              <input type="text" inputMode="decimal" placeholder="Y" className="mast-input-base jsx-style-4db5932d34"  value={m.oberflaecheY || ""} onChange={(e) => updateAufmass(originalIndex, 'oberflaecheY', e.target.value)} />
-                            </>
-                          )}
+                        {normalizeSurfaceType(m.oberflaeche || "Grass") !== "Grass" && (
+                          <>
+                            <input type="text" inputMode="decimal" placeholder="X" className="mast-input-base jsx-style-4db5932d34"  value={m.oberflaecheX || ""} onChange={(e) => updateAufmass(originalIndex, 'oberflaecheX', e.target.value)} />
+                            <span className="aufmass-text-subtle">×</span>
+                            <input type="text" inputMode="decimal" placeholder="Y" className="mast-input-base jsx-style-4db5932d34"  value={m.oberflaecheY || ""} onChange={(e) => updateAufmass(originalIndex, 'oberflaecheY', e.target.value)} />
+                          </>
+                        )}
 
-                          <button
-                            type="button"
-                            className="aufmass-surface-action"
-                            onClick={() => addExtraOberflaeche(originalIndex)}
-                            title="Weitere Oberfläche hinzufügen"
-                          >
-                            +
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="aufmass-surface-action"
+                          onClick={() => addExtraOberflaeche(originalIndex)}
+                          title="Weitere Oberfläche hinzufügen"
+                        >
+                          +
+                        </button>
+                      </div>
 
                         {normalizeExtraSurfaces(m.oberflaechenExtra).map((extra, extraIndex) => (
                           <div key={extra.id || `${originalIndex}-${extraIndex}`} className="aufmass-flex-center jsx-style-8778cad17d" >
@@ -7078,21 +7318,27 @@ const createProject = async () => {
                             return (base + extraTotal).toFixed(2);
                           })()} m²
                         </span>
-                      </div>
                     </div>
                   </div>
 
                   <div className="aufmass-kabel-zone">
                     <div className="aufmass-kabel-field">
                       <div className="aufmass-flex-center jsx-style-8778cad17d" >
-                        <span>🔗 Kabel:</span>
+                        <span>Kabel:</span>
                         <input type="text" inputMode="decimal" className="mast-input-base jsx-style-ff78494265"  placeholder="0" value={m.aufmassKabel || ""} onChange={(e) => updateAufmass(originalIndex, 'aufmassKabel', e.target.value)} />
                         <span className="aufmass-text-subtle">m</span>
                       </div>
+                      {m.aktion === "Montage" && (
+                        <div className="aufmass-flex-center jsx-style-8778cad17d">
+                          <span>Kabel ERW:</span>
+                          <input type="text" inputMode="decimal" className="mast-input-base jsx-style-ff78494265" placeholder="0" value={m.aufmassKabelErw || ""} onChange={(e) => updateAufmass(originalIndex, 'aufmassKabelErw', e.target.value)} />
+                          <span className="aufmass-text-subtle">m</span>
+                        </div>
+                      )}
                     </div>
                     <div className="aufmass-sondersachen-stack">
                       <details className="aufmass-sondersachen-dropdown">
-                        <summary className="aufmass-sondersachen-summary">🛠️ Sondersachen HSW</summary>
+                        <summary className="aufmass-sondersachen-summary">Sondersachen HSW</summary>
                         <div className="aufmass-sondersachen-content">
                           <div className="aufmass-row-justify">
                             <span className="jsx-style-53e65376d8" >Rasenkanten:</span>
@@ -7123,7 +7369,7 @@ const createProject = async () => {
                         </div>
                       </details>
                     <details className="aufmass-sondersachen-dropdown">
-                      <summary className="aufmass-sondersachen-summary">🛠️ Sondersachen Müller</summary>
+                      <summary className="aufmass-sondersachen-summary">Sondersachen Müller</summary>
                       <div className="aufmass-sondersachen-content">
                         <div className="aufmass-row-justify">
                           <span className="jsx-style-53e65376d8" >Rasenkanten:</span>
@@ -7136,7 +7382,7 @@ const createProject = async () => {
                           <span className="jsx-style-53e65376d8" >Bordsteine:</span>
                           <div className="aufmass-flex-center jsx-style-d95c4f57ba" >
                             <input type="text" inputMode="decimal" placeholder="0" className="mast-input-base jsx-style-63f2c646a7"  value={m.sondersacheMuellerBordstein || ""} onChange={(e) => updateAufmass(originalIndex, 'sondersacheMuellerBordstein', e.target.value)} />
-                            <span className="aufmass-text-subtle jsx-style-71ccd93488" >Stk</span>
+                            <span className="aufmass-text-subtle jsx-style-71ccd93488" >m</span>
                           </div>
                         </div>
                         <div className="aufmass-row-justify">
@@ -7155,7 +7401,7 @@ const createProject = async () => {
                     </details>
                     {["Montage", "Demontage", "Tausch", LK_SIKA_TAUSCH_ACTION].includes(m.aktion) && (
                       <details className="aufmass-sondersachen-dropdown aufmass-sondersachen-dropdown-aktion">
-                        <summary className="aufmass-sondersachen-summary">📦 Untermenü</summary>
+                        <summary className="aufmass-sondersachen-summary">Untermenü</summary>
                         <div className="aufmass-sondersachen-content">
                           <div className="aufmass-sondersachen-submenu-fields">
                             {m.aktion !== LK_SIKA_TAUSCH_ACTION && (
@@ -7178,12 +7424,8 @@ const createProject = async () => {
                             <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerMontieren', e.target.value)} />
                             <span>Ausleger demontieren (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerDemontieren', e.target.value)} />
-                            <span>Ausleger tauschen (Stk):</span>
-                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.auslegerTauschen || ""} onChange={(e) => updateAufmass(originalIndex, 'auslegerTauschen', e.target.value)} />
                             <span>Steckdosenanschluss montieren (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.steckdosenanschlussMontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'steckdosenanschlussMontieren', e.target.value)} />
-                            <span>Steckdosenanschluss demontieren (Stk):</span>
-                            <input type="number" className="mast-input-base jsx-style-678fbde929" value={m.steckdosenanschlussDemontieren || ""} onChange={(e) => updateAufmass(originalIndex, 'steckdosenanschlussDemontieren', e.target.value)} />
                           </div>
                         </div>
                       </details>
@@ -7211,16 +7453,30 @@ const createProject = async () => {
                       <div className="aufmass-anschluss-col-right">
                         <div className="aufmass-row-justify">
                           <span className="jsx-style-0f992c60b6" >Netzanschluss &gt;1m (Stk):</span>
-                          <input type="number" className="mast-input-base jsx-style-6cda3880f9"  placeholder="0" value={m.netzanschlussUeber1m || ""} onChange={(e) => updateAufmass(originalIndex, 'netzanschlussUeber1m', e.target.value)} />
+                          <input
+                            type="number"
+                            className="mast-input-base jsx-style-6cda3880f9"
+                            placeholder="0"
+                            value={m.netzanschlussUeber1m || ""}
+                            onChange={(e) => updateAufmass(originalIndex, 'netzanschlussUeber1m', e.target.value)}
+                            onBlur={(e) => {
+                              const suggestion = getKabelverlegenMastSuggestion(m.grabenKabelverlegen, e.currentTarget.value);
+                              if (suggestion !== null) updateAufmass(originalIndex, 'grabenKabelverlegen', suggestion);
+                            }}
+                          />
                         </div>
                         {Number(m.netzanschlussUeber1m) > 0 && (
                           <div className="aufmass-sub-graben-details">
                             <span>Muffen mont. (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.muffenMontierenUeber1m || ""} onChange={(e) => updateAufmass(originalIndex, 'muffenMontierenUeber1m', e.target.value)} />
+                            <span>Muffen mont. ERW (Stk):</span>
+                            <input type="number" className="mast-input-base jsx-style-b1c02c9be1" value={m.muffenMontierenErw || ""} onChange={(e) => updateAufmass(originalIndex, 'muffenMontierenErw', e.target.value)} />
                             <span>Graben (m):</span>
                             <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1"  value={m.grabenTiefeBreite || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenTiefeBreite', e.target.value)} />
-                            <span>Kabelverlegen (m):</span>
+                            <span>Kabel verlegen Mast (m):</span>
                             <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1"  value={m.grabenKabelverlegen || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegen', e.target.value)} />
+                            <span>Kabel verlegen Graben (m):</span>
+                            <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1" value={m.grabenKabelverlegenErw || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegenErw', e.target.value)} />
                             <span>Montagegrube (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.montagegrube || ""} onChange={(e) => updateAufmass(originalIndex, 'montagegrube', e.target.value)} />
                             <span>Boden-rakete für Schutzrohr bis d90 (m):</span>
@@ -7237,7 +7493,7 @@ const createProject = async () => {
                           </div>
                         )}
                         <div className="jsx-style-f0642b9134" >
-                          Für ANS zählt nur die zugeordnete Graben-Oberfläche sowie die Oberfläche der Montagegrube.
+                          Gräben über 25 m und ihre zugeordneten Oberflächen zählen zu ERW; die Montagegrube bleibt bei ANS.
                         </div>
                       </div>
                     </div>
@@ -7264,7 +7520,7 @@ const createProject = async () => {
 
                       {(Number(m.netzanschlussDemoAnzahl) > 0 || Number(m.kabelanschlussAbr) > 0) && (
                       <details className="aufmass-position-details aufmass-position-details-demo jsx-style-9a703b5cf2" >
-                        <summary className="jsx-style-a410d9fcc5" >📦 Positionen ABR</summary>
+                        <summary className="jsx-style-a410d9fcc5" >Positionen ABR</summary>
                         <div className="aufmass-demo-block jsx-style-980fcfa42c" >
                           <span>Graben (m):</span>
                           <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929"  value={m.grabenTiefeBreiteDemo || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenTiefeBreiteDemo', e.target.value)} />
@@ -7308,7 +7564,7 @@ const createProject = async () => {
 
                       {(Number(m.kabelAnAbklemmenAnzahl) > 0 || Number(m.kabelanschlussAend) > 0) && (
                       <details className="aufmass-position-details aufmass-position-details-tausch jsx-style-9a703b5cf2" >
-                        <summary className="jsx-style-8770820093" >📦 Positionen ÄND</summary>
+                        <summary className="jsx-style-8770820093" >Positionen ÄND</summary>
                         <div className="aufmass-tausch-block jsx-style-980fcfa42c" >
                           <span>Graben (m):</span>
                           <input type="text" inputMode="decimal" className="mast-input-base jsx-style-678fbde929"  value={m.grabenTiefeBreiteTausch || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenTiefeBreiteTausch', e.target.value)} />
@@ -7366,20 +7622,11 @@ const createProject = async () => {
               <div className="aufmass-card-footer">
                 <div className="aufmass-handarbeit-badge">
                   <div className="aufmass-flex-center jsx-style-8778cad17d" >
-                    <span>🖐️ Handarbeit:</span>
+                    <span>Handarbeit:</span>
                     <input type="text" inputMode="decimal" className="mast-input-base jsx-style-d486666084" placeholder="0" value={m.handarbeitStd || ""} onChange={(e) => updateAufmass(originalIndex, 'handarbeitStd', e.target.value)}  />
                     <span className="aufmass-text-muted jsx-style-0f992c60b6" >Std</span>
                   </div>
 
-                  <label className="aufmass-btn-upload">
-                    📸 Bilder {m.handarbeitBilder?.length > 0 && `(${m.handarbeitBilder.length})`}
-                    <input type="file" multiple accept="image/*" className="jsx-style-d6a2f871e1"
-                      onChange={(e) => {
-                        const files = Array.from(e.target.files).map(f => f.name);
-                        updateAufmass(originalIndex, 'handarbeitBilder', [...(m.handarbeitBilder || []), ...files]);
-                      }}
-                    />
-                  </label>
                 </div>
 
                 <div className="aufmass-flex-center jsx-style-8b190fcdbc" >
@@ -7575,6 +7822,7 @@ const createProject = async () => {
         kabelanschlussAend: { title: "Kabelanschluss ÄND (Stk)", total: 0, items: [] },
         kabelanschlussAbr: { title: "Kabelanschluss ABR (Stk)", total: 0, items: [] },
         muffenMontierenUeber1m: { title: "Muffen montieren ANS(Stk)", total: 0, items: [] },
+        muffenMontierenErw: { title: "Muffen montieren ERW (Stk)", total: 0, items: [] },
         muffenMontierenTausch: { title: "Muffen montieren ÄND(Stk)", total: 0, items: [] },
         muffenMontierenDemo: { title: "Muffen montieren ABR(Stk)", total: 0, items: [] },
         muffenDemoMontage: { title: "Muffen demontieren ANS(Stk)", total: 0, items: [] },
@@ -7587,11 +7835,13 @@ const createProject = async () => {
         kabelanschlussAns: { title: "Kabelanschluss ANS", total: 0, items: [] },
         netzDemo: { title: "Netzanschluss demontieren (Stk)", total: 0, items: [] },
         grabenAns: { title: "Graben ANS (m)", total: 0, items: [] },
+        grabenErw: { title: "Graben ERW (m)", total: 0, items: [] },
         grabenAend: { title: "Graben ÄND (m)", total: 0, items: [] },
         grabenAbr: { title: "Graben ABR (m)", total: 0, items: [] },
         kabelverlegenAns: { title: "Kabelverlegen ANS (m)", total: 0, items: [] },
         kabelverlegenAend: { title: "Kabelverlegen ÄND (m)", total: 0, items: [] },
         kabelverlegenAbr: { title: "Kabelverlegen ABR (m)", total: 0, items: [] },
+        kabelverlegenErw: { title: "Kabel verlegen ERW (m)", total: 0, items: [] },
         bodenraketeAns: { title: "Boden-rakete für Schutzrohr bis d90 ANS (m)", total: 0, items: [] },
         bodenraketeAend: { title: "Boden-rakete für Schutzrohr bis d90 ÄND (m)", total: 0, items: [] },
         bodenraketeAbr: { title: "Boden-rakete für Schutzrohr bis d90 ABR (m)", total: 0, items: [] },
@@ -7724,7 +7974,7 @@ const createProject = async () => {
 
           const muellerSondersachen = [
             { key: 'sondersacheMuellerRasenkante', title: 'Rasenkantenstein (Stk)' },
-            { key: 'sondersacheMuellerBordstein', title: 'Bordstein (Stk)' },
+            { key: 'sondersacheMuellerBordstein', title: 'Bordstein (m)' },
             { key: 'sondersacheMuellerRinnenfluss', title: 'Rinnenflussbahn (m²)' }
           ];
           muellerSondersachen.forEach(s => {
@@ -7758,10 +8008,9 @@ const createProject = async () => {
           });
 
           // --- 2. MÜLLER POSITIONEN ---
-          const ensureMuellerSurfaceCategory = (surfaceType, labelSuffix) => {
-            const normalized = normalizeSurfaceType(surfaceType);
-            if (normalized === "Grass") return null;
-            const catGrabenName = `Graben ${getSurfaceLabel(normalized)}${labelSuffix ? ` ${labelSuffix}` : ""}`;
+          const ensureMuellerSurfaceCategory = (surfaceType, labelSuffix, detailLabel) => {
+            const catGrabenName = getMuellerSurfaceCategoryName(surfaceType, labelSuffix, detailLabel);
+            if (!catGrabenName) return null;
             if (!dataMueller.surfaces[catGrabenName]) {
               dataMueller.surfaces[catGrabenName] = { title: `${catGrabenName} (m²)`, total: 0, items: [] };
             }
@@ -7773,7 +8022,7 @@ const createProject = async () => {
             const height = num(yVal);
             const area = width * height;
             if (area <= 0) return;
-            const catGrabenName = ensureMuellerSurfaceCategory(surfaceType, labelSuffix);
+            const catGrabenName = ensureMuellerSurfaceCategory(surfaceType, labelSuffix, detailLabel);
             if (!catGrabenName) return;
             dataMueller.surfaces[catGrabenName].total += area;
             dataMueller.surfaces[catGrabenName].items.push({
@@ -7787,16 +8036,18 @@ const createProject = async () => {
 
           const netzanschlussBis1mCount = num(m.netzanschlussBis1m);
 
-          const laengeGrabenAns = num(m.grabenTiefeBreite);
           const laengeGrabenAend = num(m.grabenTiefeBreiteTausch);
           const laengeGrabenAbr = num(m.grabenTiefeBreiteDemo);
           const countGrubenAns = num(m.montagegrube);
 
           // Graben-Oberflächen: je Typ mit eigener zugeordneter Länge (m) statt einer einzigen Oberfläche für den gesamten Graben.
-          normalizeGrabenSurfaces(m.grabenOberflaechenAns).forEach((entry) => {
-            const laenge = num(entry.laenge);
-            if (laenge > 0) addMuellerSurface(entry.typ, laenge, 0.5, "(ANS)", "Graben");
-          });
+          addMontageGrabenPositionen(m, mastLabel, dataMueller, normalizeGrabenSurfaces(m.grabenOberflaechenAns), addMuellerSurface);
+          addKabelverlegenGrabenPosition(
+            m,
+            mastLabel,
+            dataMueller.kabelverlegenAns,
+            dataMueller.kabelverlegenErw
+          );
           normalizeGrabenSurfaces(m.grabenOberflaechenAend).forEach((entry) => {
             const laenge = num(entry.laenge);
             if (laenge > 0) addMuellerSurface(entry.typ, laenge, 0.5, "(ÄND)", "Graben");
@@ -7830,23 +8081,7 @@ const createProject = async () => {
             });
           }
 
-          if (countGrubenAend > 0) {
-            if (!dataMueller.surfaces["Montagegruben ÄND (Stk)"]) {
-              dataMueller.surfaces["Montagegruben ÄND (Stk)"] = { title: "Montagegruben ÄND (Stk)", total: 0, items: [] };
-            }
-            dataMueller.surfaces["Montagegruben ÄND (Stk)"].total += countGrubenAend;
-            dataMueller.surfaces["Montagegruben ÄND (Stk)"].items.push({ label: mastLabel, val: countGrubenAend });
-          }
-          if (countGrubenAbr > 0) {
-            if (!dataMueller.surfaces["Montagegruben ABR (Stk)"]) {
-              dataMueller.surfaces["Montagegruben ABR (Stk)"] = { title: "Montagegruben ABR (Stk)", total: 0, items: [] };
-            }
-            dataMueller.surfaces["Montagegruben ABR (Stk)"].total += countGrubenAbr;
-            dataMueller.surfaces["Montagegruben ABR (Stk)"].items.push({ label: mastLabel, val: countGrubenAbr });
-          }
-
           // Bau-Positionen Müller
-          if (laengeGrabenAns > 0) { dataMueller.grabenAns.total += laengeGrabenAns; dataMueller.grabenAns.items.push({ label: mastLabel, val: laengeGrabenAns }); }
           if (laengeGrabenAend > 0) { dataMueller.grabenAend.total += laengeGrabenAend; dataMueller.grabenAend.items.push({ label: mastLabel, val: laengeGrabenAend }); }
           if (laengeGrabenAbr > 0) { dataMueller.grabenAbr.total += laengeGrabenAbr; dataMueller.grabenAbr.items.push({ label: mastLabel, val: laengeGrabenAbr }); }
           if (countGrubenAns > 0) { dataMueller.montagegrubeAns.total += countGrubenAns; dataMueller.montagegrubeAns.items.push({ label: mastLabel, val: countGrubenAns }); }
@@ -7901,6 +8136,8 @@ const createProject = async () => {
         });
       }
 
+      dataMueller.muffenMontierenErw = muffenErw;
+
       if (form.aufmass?.allgemein?.transport) {
         const transportAllgemein = num(form.aufmass.allgemein.transport);
         if (transportAllgemein > 0) {
@@ -7916,7 +8153,7 @@ const createProject = async () => {
           return numeric.toLocaleString('de-DE', { maximumFractionDigits: 2 });
         };
 
-        const formatItemLine = (item) => {
+        const formatItemLine = (item, category) => {
           if (
             item &&
             Number.isFinite(item.x) &&
@@ -7925,7 +8162,7 @@ const createProject = async () => {
           ) {
             return `${item.label}: ${formatNumber(item.x)}m x ${formatNumber(item.y)}m = ${formatNumber(item.area)}m²`;
           }
-          return `${item.label}: ${formatNumber(item?.val)}`;
+          return `${item.label}: ${formatNumber(item?.val)}${category?.unit ? ` ${category.unit}` : ''}`;
         };
 
         const getCategoryCopyText = (cat) =>
@@ -7941,10 +8178,10 @@ const createProject = async () => {
               }
 
               const title = String(cat?.title || '').toLowerCase();
-              let unit = '';
-              if (title.includes('(stk)') || title.includes('(st)')) unit = 'St';
-              else if (title.includes('(m)')) unit = 'm';
-              else if (title.includes('(std)')) unit = 'Std';
+              let unit = cat?.unit || '';
+              if (!unit && (title.includes('(stk)') || title.includes('(st)'))) unit = 'St';
+              else if (!unit && title.includes('(m)')) unit = 'm';
+              else if (!unit && title.includes('(std)')) unit = 'Std';
 
               const valueText = formatNumber(item?.val);
               return `${item?.label || ''}\t\t${valueText}${unit ? ` ${unit}` : ''}`.trim();
@@ -7969,6 +8206,7 @@ const createProject = async () => {
           ...(showAnfahrschadenPositionen && dataObj.stoerungseinsatzGefahrImVerzug.total > 0 ? [dataObj.stoerungseinsatzGefahrImVerzug] : []),
           ...(showAnfahrschadenPositionen && dataObj.mitarbeiterUndGeraete.total > 0 ? [dataObj.mitarbeiterUndGeraete] : []),
           ...(dataObj.grabenAns.total > 0 ? [dataObj.grabenAns] : []),
+          ...(dataObj.grabenErw.total > 0 ? [dataObj.grabenErw] : []),
           ...(dataObj.grabenAend.total > 0 ? [dataObj.grabenAend] : []),
           ...(dataObj.grabenAbr.total > 0 ? [dataObj.grabenAbr] : []),
           ...(dataObj.montagegrubeAns.total > 0 ? [dataObj.montagegrubeAns] : []),
@@ -7977,6 +8215,7 @@ const createProject = async () => {
           ...(dataObj.kabelverlegenAns.total > 0 ? [dataObj.kabelverlegenAns] : []),
           ...(dataObj.kabelverlegenAend.total > 0 ? [dataObj.kabelverlegenAend] : []),
           ...(dataObj.kabelverlegenAbr.total > 0 ? [dataObj.kabelverlegenAbr] : []),
+          ...(dataObj.kabelverlegenErw.total > 0 ? [dataObj.kabelverlegenErw] : []),
           ...(dataObj.bodenraketeAns.total > 0 ? [dataObj.bodenraketeAns] : []),
           ...(dataObj.bodenraketeAend.total > 0 ? [dataObj.bodenraketeAend] : []),
           ...(dataObj.bodenraketeAbr.total > 0 ? [dataObj.bodenraketeAbr] : []),
@@ -7985,6 +8224,7 @@ const createProject = async () => {
           ...(dataObj.kabel.total > 0 ? [dataObj.kabel] : []),
           ...(dataObj.kabelanschlussAend.total > 0 ? [dataObj.kabelanschlussAend] : []),
           ...(dataObj.muffenMontierenUeber1m.total > 0 ? [dataObj.muffenMontierenUeber1m] : []),
+          ...(dataObj.muffenMontierenErw.total > 0 ? [dataObj.muffenMontierenErw] : []),
           ...(dataObj.muffenMontierenTausch.total > 0 ? [dataObj.muffenMontierenTausch] : []),
           ...(dataObj.muffenMontierenDemo.total > 0 ? [dataObj.muffenMontierenDemo] : []),
           ...(dataObj.muffenDemoMontage.total > 0 ? [dataObj.muffenDemoMontage] : []),
@@ -8000,15 +8240,15 @@ const createProject = async () => {
           ...(dataObj.transport.total > 0 ? [dataObj.transport] : [])
         ];
 
-        // Gruppierung: ANS, dann ÄND, dann ABR, übrige zuletzt. Innerhalb der Gruppe feste Reihenfolge.
+        // Gruppierung: ANS, ÄND, ABR, ERW, übrige zuletzt.
         const ABRECHNUNG_ORDER = [
-          'Graben ANS (m)', 'Graben ÄND (m)', 'Graben ABR (m)',
+          'Graben ANS (m)', 'Graben ÄND (m)', 'Graben ABR (m)', 'Graben ERW (m)',
           'Montagegrube ANS (Stk)', 'Montagegrube ÄND (Stk)', 'Montagegrube ABR (Stk)',
-          'Kabelverlegen ANS (m)', 'Kabelverlegen ÄND (m)', 'Kabelverlegen ABR (m)',
+          'Kabelverlegen ANS (m)', 'Kabelverlegen ÄND (m)', 'Kabelverlegen ABR (m)', 'Kabel verlegen ERW (m)',
           'Boden-rakete für Schutzrohr bis d90 ANS (m)', 'Boden-rakete für Schutzrohr bis d90 ÄND (m)', 'Boden-rakete für Schutzrohr bis d90 ABR (m)',
           'Netzanschluss montieren ANS', 'Kabelanschluss ANS',
           'Kabel An-/Abklemmen (Stk)', 'Kabelanschluss ÄND (Stk)',
-          'Muffen montieren ANS (Stk)', 'Muffen montieren ÄND (Stk)', 'Muffen montieren ABR (Stk)',
+          'Muffen montieren ANS (Stk)', 'Muffen montieren ÄND (Stk)', 'Muffen montieren ABR (Stk)', 'Muffen montieren ERW (Stk)',
           'Muffen demontieren ANS (Stk)', 'Muffen demontieren ABR (Stk)', 'Muffen demontieren ÄND (Stk)',
           'Endmuffen ANS (Stk)', 'Endmuffen ÄND (Stk)', 'Endmuffen ABR (Stk)',
           'Netzanschluss demontieren (Stk)', 'Kabelanschluss ABR (Stk)'
@@ -8027,25 +8267,47 @@ const createProject = async () => {
           if (/(?<![A-ZÄÖÜ])ANS(?![A-ZÄÖÜ])/.test(t)) return 0;
           if (/(?<![A-ZÄÖÜ])ÄND(?![A-ZÄÖÜ])/.test(t)) return 1;
           if (/(?<![A-ZÄÖÜ])ABR(?![A-ZÄÖÜ])/.test(t)) return 2;
-          return 3;
+          if (/(?<![A-ZÄÖÜ])ERW(?![A-ZÄÖÜ])/.test(t)) return 3;
+          return 4;
         };
         const getAbrechnungOrderIndex = (cat) => ABRECHNUNG_ORDER_INDEX.get(normalizeAbrTitle(cat?.title)) ?? 1000;
         list.sort((a, b) => getAbrechnungGroupRank(a) - getAbrechnungGroupRank(b) || getAbrechnungOrderIndex(a) - getAbrechnungOrderIndex(b));
+        const hswCategories = title === "HSW" ? orderHswBillingCategories(list) : null;
+        const muellerCategories = title === "Müller" ? orderMuellerBillingCategories(list) : null;
+        const displayList = hswCategories?.ordered || muellerCategories?.ordered || list;
+        const firstRemainingIndex = hswCategories?.mapped.length ?? muellerCategories?.mapped.length;
 
         return (
           <div className="jsx-style-f3a5b6ec58" >
             <h3 className="abrechnung-col-title">{title}</h3>
-            {list.map((cat, idx) => {
-              const rank = getAbrechnungGroupRank(cat);
-              const groupLabels = ['ANS', 'ÄND', 'ABR'];
-              const showHeader = rank < 3 && (idx === 0 || getAbrechnungGroupRank(list[idx - 1]) !== rank);
-              const showDivider = idx > 0 && getAbrechnungGroupRank(list[idx - 1]) !== rank;
+            {displayList.map((cat, idx) => {
+              const getDisplayGroupRank = (category, index) => {
+                if (title === "Müller") {
+                  return index < firstRemainingIndex && category.actionIndex >= 0
+                    ? category.actionIndex
+                    : 4;
+                }
+                return getAbrechnungGroupRank(category);
+              };
+              const rank = getDisplayGroupRank(cat, idx);
+              const previousRank = idx > 0 ? getDisplayGroupRank(displayList[idx - 1], idx - 1) : null;
+              const groupLabels = title === "Müller"
+                ? ['ANS', 'ÄND', 'ABR', 'ERW', 'Weitere Positionen']
+                : ['ANS', 'ÄND', 'ABR', 'ERW'];
+              const showHeader = title === "Müller"
+                ? idx < firstRemainingIndex && (idx === 0 || previousRank !== rank)
+                : rank < groupLabels.length && (idx === 0 || previousRank !== rank);
+              const showDivider = title !== "Müller" && idx > 0 && getAbrechnungGroupRank(displayList[idx - 1]) !== rank;
               return (
               <React.Fragment key={`${title}-${idx}`}>
-              {showDivider && <hr className="jsx-style-1a04a748b4"  />}
-              {showHeader && (
-                <div className="jsx-style-6e9d2ca348" >{groupLabels[rank]}</div>
+              {title === "HSW" && idx === firstRemainingIndex && hswCategories.remaining.length > 0 && (
+                <div className="jsx-style-6e9d2ca348">Weitere HSW-Abrechnungspositionen ohne LV-Zuordnung</div>
               )}
+              {title === "Müller" && idx === firstRemainingIndex && muellerCategories.remaining.length > 0 && (
+                <div className="jsx-style-6e9d2ca348">Weitere Abrechnungspositionen außerhalb der Vorlage</div>
+              )}
+              {showDivider && <hr className="jsx-style-1a04a748b4"  />}
+              {showHeader && <div className="jsx-style-6e9d2ca348">{groupLabels[rank]}</div>}
               <details className="jsx-style-5b8f1f2659" >
                 <summary className="jsx-style-f50c5171c0" >
                   <span>{cat.title}</span>
@@ -8061,7 +8323,7 @@ const createProject = async () => {
                     >
                       Kopieren
                     </button>
-                    <span className="jsx-style-0c096866c7" >{cat.total.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                    <span className="jsx-style-0c096866c7" >{cat.total.toLocaleString(undefined, { maximumFractionDigits: 2 })}{title !== "HSW" && title !== "Müller" && cat.unit ? ` ${cat.unit}` : ''}</span>
                   </span>
                 </summary>
                 <div className="jsx-style-88ade384ef" >
@@ -8070,7 +8332,7 @@ const createProject = async () => {
                       key={`${title}-${cat.title}-${i}`}
                       className="jsx-style-ea9e8d6e0a"
                     >
-                      {formatItemLine(item)}
+                      {formatItemLine(item, cat)}
                     </div>
                   ))}
                 </div>
@@ -8078,6 +8340,41 @@ const createProject = async () => {
               </React.Fragment>
               );
             })}
+            {title === "HSW" && (HSW_UNASSIGNED_POSITIONS.length > 0 || hswCategories.remaining.length > 0) && (
+              <div className="jsx-style-f3f46cfc08" style={{ marginTop: '12px' }}>
+                {HSW_UNASSIGNED_POSITIONS.length > 0 && (
+                  <>
+                    <div className="jsx-style-05ffd27a5b">Zur Seite gelegt: LV-Positionen ohne eindeutige Aufmaßzuordnung</div>
+                    <ul>
+                      {HSW_UNASSIGNED_POSITIONS.map((position) => (
+                        <li key={position.id}>{position.id} {position.title} — {position.unit}{position.reason ? ` (${position.reason})` : ""}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {hswCategories.remaining.length > 0 && (
+                  <>
+                    <div className="jsx-style-05ffd27a5b">Bestehende HSW-Felder ohne eindeutige LV-Zuordnung</div>
+                    <ul>
+                      {hswCategories.remaining.map((category, index) => (
+                        <li key={`${category.title}-${index}`}>{category.title}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
+            {title === "Müller" && MUELLER_UNASSIGNED_POSITIONS.length > 0 && (
+              <div className="jsx-style-f3f46cfc08" style={{ marginTop: '12px' }}>
+                <div className="jsx-style-05ffd27a5b">Zur Seite gelegt: Bildpositionen ohne eindeutige Aufmaßzuordnung</div>
+                <div className="jsx-style-dbcaae2c1b">Für diese Positionen gibt es derzeit kein eindeutig passendes Abrechnungsfeld:</div>
+                <ul>
+                  {MUELLER_UNASSIGNED_POSITIONS.map((position) => (
+                    <li key={position.id}>{position.title} — {position.unit}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         );
       };
@@ -8985,6 +9282,57 @@ const createProject = async () => {
                           {tooltipsEnabled ? '💬 An' : '💬 Aus'}
                         </button>
                       )
+                    },
+                    {
+                      key: 'proforma-reminder',
+                      label: 'Proforma-Erinnerung',
+                      control: (
+                        <div className="settings-reminder-controls">
+                          <label className="settings-reminder-days">
+                            <span>Tage</span>
+                            <input
+                              type="number"
+                              min={1}
+                              step={1}
+                              aria-label="Proforma-Erinnerung (Tage)"
+                              value={proformaReminderDays}
+                              onChange={(event) => {
+                                const val = Number(event.target.value);
+                                setProformaReminderDays(Number.isFinite(val) && val > 0 ? Math.round(val) : 1);
+                              }}
+                              className="mast-input-base"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-label="Proforma-Erinnerung"
+                            aria-checked={proformaReminderEnabled}
+                            disabled={settingsSyncReadyFor !== user?.id}
+                            onClick={() => setProformaReminderEnabled((previous) => !previous)}
+                            className="jsx-style-4c888108fb" style={{ backgroundColor: proformaReminderEnabled ? '#0284c7' : '#1e293b' }}
+                          >
+                            {proformaReminderEnabled ? 'An' : 'Aus'}
+                          </button>
+                        </div>
+                      )
+                    },
+                    {
+                      key: 'status-reminder',
+                      label: 'Status-Erinnerungen',
+                      control: (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label="Status-Erinnerungen"
+                          aria-checked={statusReminderEnabled}
+                          disabled={settingsSyncReadyFor !== user?.id}
+                          onClick={() => setStatusReminderEnabled((previous) => !previous)}
+                          className="jsx-style-4c888108fb" style={{ backgroundColor: statusReminderEnabled ? '#0284c7' : '#1e293b' }}
+                        >
+                          {statusReminderEnabled ? 'An' : 'Aus'}
+                        </button>
+                      )
                     }
                   ].map((row, index) => (
                     <div
@@ -8995,6 +9343,11 @@ const createProject = async () => {
                       {row.control}
                     </div>
                   ))}
+                  {settingsSyncError && (
+                    <div role="alert" className="jsx-style-386a1d4df7" style={{ color: '#991b1b', background: '#fee2e2' }}>
+                      {settingsSyncError}
+                    </div>
+                  )}
                   {passwordChangeNotice && (
                     <div role="alert" className="jsx-style-386a1d4df7" style={{ color: passwordChangeNotice.type === "success" ? '#166534' : '#991b1b', background: passwordChangeNotice.type === "success" ? '#dcfce7' : '#fee2e2' }}>
                       {passwordChangeNotice.text}
@@ -9038,14 +9391,14 @@ const createProject = async () => {
               <div>
                 <label className="jsx-style-fba9fd3e71" >Sortierung</label>
                 <select value={settingsSortBy} onChange={(e) => setSettingsSortBy(e.target.value)} className="mast-input-base jsx-style-f104274ab5" >
-                  <option value="date-desc">Datum (neu zuerst)</option>
-                  <option value="date-asc">Datum (alt zuerst)</option>
+                  <option value="date-desc">Proforma / erstellt: neueste zuerst</option>
+                  <option value="date-asc">Proforma / erstellt: älteste zuerst</option>
                   <option value="hourly-desc">Stundenlohn (hoch zuerst)</option>
                   <option value="hourly-asc">Stundenlohn (niedrig zuerst)</option>
                 </select>
               </div>
               <div>
-                <label className="jsx-style-fba9fd3e71" >Von Datum</label>
+                <label className="jsx-style-fba9fd3e71" >Von Proforma / Erstellung</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -9059,7 +9412,7 @@ const createProject = async () => {
                 />
               </div>
               <div>
-                <label className="jsx-style-fba9fd3e71" >Bis Datum</label>
+                <label className="jsx-style-fba9fd3e71" >Bis Proforma / Erstellung</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -9068,21 +9421,6 @@ const createProject = async () => {
                   value={normalizeDateValue(settingsDateTo)}
                   onChange={(e) => setSettingsDateTo(e.target.value)}
                   onBlur={(e) => setSettingsDateTo(normalizeDateValue(e.target.value))}
-                  className="mast-input-base jsx-style-f104274ab5"
-
-                />
-              </div>
-              <div>
-                <label className="jsx-style-fba9fd3e71" >Proforma-Erinnerung (Tage)</label>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={proformaReminderDays}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    setProformaReminderDays(Number.isFinite(val) && val > 0 ? Math.round(val) : 1);
-                  }}
                   className="mast-input-base jsx-style-f104274ab5"
 
                 />
@@ -9313,7 +9651,7 @@ const createProject = async () => {
                 </div>
               </div>
               <div>
-                <label className="jsx-style-fba9fd3e71" >Von Datum</label>
+                <label className="jsx-style-fba9fd3e71" >Von Proforma / Erstellung</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -9327,7 +9665,7 @@ const createProject = async () => {
                 />
               </div>
               <div>
-                <label className="jsx-style-fba9fd3e71" >Bis Datum</label>
+                <label className="jsx-style-fba9fd3e71" >Bis Proforma / Erstellung</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -9376,7 +9714,9 @@ const createProject = async () => {
                 { id: 'type', label: 'Auftragstypen' },
                 { id: 'geo-heatmap', label: 'Heatmap Karte' },
                 { id: 'distribution', label: 'Rentabilität' },
-                { id: 'monthly', label: 'Monatliche Stunden' }
+                { id: 'monthly', label: 'Monatliche Stunden' },
+                { id: 'monthly-difference', label: 'Monatliche Differenzen' },
+                { id: 'yearly-difference', label: 'Jahresübersicht' }
               ].map((chart) => (
                 <button
                   key={chart.id}
@@ -9400,8 +9740,12 @@ const createProject = async () => {
                           className="jsx-style-56989e3717"
                           title="Details anzeigen"
                           onClick={() => {
-                            const detailRows = analyticsRows.filter((row) => row.createdDate && row.createdDate.startsWith(item.key));
-                            openChartDetail(`Verlauf ${item.key} (${detailRows.length})`, detailRows);
+                            const detailRows = analyticsRows.filter((row) => row.reportingDate && row.reportingDate.startsWith(item.key));
+                            openChartDetail(
+                              `Verlauf ${item.key} (${detailRows.length})`,
+                              detailRows,
+                              getChartDetailDateRange(item.key, 'month')
+                            );
                           }}
                         >
                           <div className="jsx-style-8f8b875028" >{item.avgRate.toFixed(1)}</div>
@@ -9714,11 +10058,15 @@ const createProject = async () => {
                           className="jsx-style-56989e3717"
                           title="Details anzeigen"
                           onClick={() => {
-                            const detailRows = analyticsRowsByTypeChart.filter((row) => row.createdDate && row.createdDate.startsWith(item.key));
-                            openChartDetail(`Monat ${item.key} (${detailRows.length})`, detailRows);
+                            const detailRows = analyticsRowsByTypeChart.filter((row) => row.reportingDate && row.reportingDate.startsWith(item.key));
+                            openChartDetail(
+                              `Monat ${item.key} (${detailRows.length})`,
+                              detailRows,
+                              getChartDetailDateRange(item.key, 'month')
+                            );
                           }}
                         >
-                          <div className="jsx-style-8f8b875028" >{item.totalHours.toFixed(0)}h</div>
+                          <div className="jsx-style-8f8b875028" >{item.totalHours.toFixed(2)}h</div>
                           <div className="jsx-style-58bf7af198" style={{ height: `${Math.max(8, (item.totalHours / monthlyHoursMax) * 170)}px` }} />
                           <div className="jsx-style-e5ff04c028" >{item.key.slice(2)}</div>
                         </div>
@@ -9728,7 +10076,15 @@ const createProject = async () => {
                 </>
               )}
 
-              {analyticsRows.length === 0 && (
+              {settingsChartView === 'monthly-difference' &&
+                renderDifferencePeriodCharts(monthlyDifferenceData, 'month', monthlyDifferenceScale)}
+
+              {settingsChartView === 'yearly-difference' &&
+                renderDifferencePeriodCharts(yearlyDifferenceData, 'year', yearlyDifferenceScale)}
+
+              {analyticsRows.length === 0 &&
+                settingsChartView !== 'monthly-difference' &&
+                settingsChartView !== 'yearly-difference' && (
                 <div className="jsx-style-01d5a6c673" >Keine Datensätze für die aktuelle Filter-/Sortierauswahl.</div>
               )}
             </div>
@@ -9754,7 +10110,7 @@ const createProject = async () => {
                   <div className="jsx-style-29110f1af0" >
                     <input
                       type="text"
-                      placeholder="Freitextsuche (Name, Status, Typ, Stadt, AB, Datum)"
+                      placeholder="Freitextsuche (Name, Status, Typ, Stadt, AB, Proforma / Erstellung)"
                       value={chartDetailSearch}
                       onChange={(e) => setChartDetailSearch(e.target.value)}
                       className="mast-input-base jsx-style-4b95a4f686"
@@ -9784,7 +10140,7 @@ const createProject = async () => {
                       type="text"
                       inputMode="numeric"
                       maxLength={10}
-                      placeholder="Von dd.mm.yyyy"
+                      placeholder="Von dd.mm.yyyy (Proforma / Erstellung)"
                       value={normalizeDateValue(chartDetailDateFrom)}
                       onChange={(e) => setChartDetailDateFrom(e.target.value)}
                       onBlur={(e) => setChartDetailDateFrom(normalizeDateValue(e.target.value))}
@@ -9795,7 +10151,7 @@ const createProject = async () => {
                       type="text"
                       inputMode="numeric"
                       maxLength={10}
-                      placeholder="Bis dd.mm.yyyy"
+                      placeholder="Bis dd.mm.yyyy (Proforma / Erstellung)"
                       value={normalizeDateValue(chartDetailDateTo)}
                       onChange={(e) => setChartDetailDateTo(e.target.value)}
                       onBlur={(e) => setChartDetailDateTo(normalizeDateValue(e.target.value))}
@@ -9815,11 +10171,18 @@ const createProject = async () => {
                           <th onClick={() => toggleChartDetailSort('name')} className="jsx-style-76e2cba86d" >Name {chartDetailSortKey === 'name' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
                           <th onClick={() => toggleChartDetailSort('status')} className="jsx-style-76e2cba86d" >Status {chartDetailSortKey === 'status' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
                           <th onClick={() => toggleChartDetailSort('type')} className="jsx-style-76e2cba86d" >Typ {chartDetailSortKey === 'type' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
-                          <th onClick={() => toggleChartDetailSort('createdDate')} className="jsx-style-76e2cba86d" >Datum {chartDetailSortKey === 'createdDate' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
+                          <th onClick={() => toggleChartDetailSort('reportingDate')} className="jsx-style-76e2cba86d" >Proforma / Erstellung {chartDetailSortKey === 'reportingDate' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
                           <th onClick={() => toggleChartDetailSort('abHsw')} className="jsx-style-76e2cba86d" >AB HSW {chartDetailSortKey === 'abHsw' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
                           <th onClick={() => toggleChartDetailSort('abMueller')} className="jsx-style-76e2cba86d" >AB Müller {chartDetailSortKey === 'abMueller' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
                           <th onClick={() => toggleChartDetailSort('stunden')} className="jsx-style-cf1682084b" >Stunden {chartDetailSortKey === 'stunden' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
                           <th onClick={() => toggleChartDetailSort('hourlyRate')} className="jsx-style-cf1682084b" >EUR/h {chartDetailSortKey === 'hourlyRate' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}</th>
+                          <th
+                            onClick={() => toggleChartDetailSort('differenceToMaximum')}
+                            className="jsx-style-cf1682084b"
+                            title="Netto-Istsumme minus Maximum-Zielwert"
+                          >
+                            Diff. Max. (EUR) {chartDetailSortKey === 'differenceToMaximum' ? (chartDetailSortDir === 'asc' ? '↑' : '↓') : ''}
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -9833,16 +10196,22 @@ const createProject = async () => {
                             <td className="jsx-style-1d9cb69a47" >{row.name || '-'}</td>
                             <td className="jsx-style-9e5016c726" >{row.status || '-'}</td>
                             <td className="jsx-style-9e5016c726" >{row.type || '-'}</td>
-                            <td className="jsx-style-9e5016c726" >{row.createdDate ? `${row.createdDate.slice(8, 10)}.${row.createdDate.slice(5, 7)}.${row.createdDate.slice(0, 4)}` : '-'}</td>
+                            <td className="jsx-style-9e5016c726" >{row.reportingDate ? `${row.reportingDate.slice(8, 10)}.${row.reportingDate.slice(5, 7)}.${row.reportingDate.slice(0, 4)}` : '-'}</td>
                             <td className="jsx-style-9e5016c726" >{row.abHsw || '-'}</td>
                             <td className="jsx-style-9e5016c726" >{row.abMueller || '-'}</td>
                             <td className="jsx-style-40afcbb479" >{Number(row.stunden || 0).toFixed(2)}</td>
                             <td className="jsx-style-76e43fcdf3" style={{ color: getProfitabilityColor(row.hourlyRate || 0, MIN_HOURLY_RATE, VERY_GOOD_HOURLY_RATE + 10) }}>{Number(row.hourlyRate || 0).toFixed(2)}</td>
+                            <td
+                              className="jsx-style-76e43fcdf3"
+                              style={{ color: row.differenceToMaximum >= 0 ? '#22c55e' : '#ef4444' }}
+                            >
+                              {Number(row.differenceToMaximum || 0).toFixed(2)}
+                            </td>
                           </tr>
                         ))}
                         {chartDetailFilteredRows.length === 0 && (
                           <tr>
-                            <td colSpan={8} className="jsx-style-e1403052ca" >
+                            <td colSpan={9} className="jsx-style-e1403052ca" >
                               Keine Baustellen für die aktuelle Filterauswahl.
                             </td>
                           </tr>

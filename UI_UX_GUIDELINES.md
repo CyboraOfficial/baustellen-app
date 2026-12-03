@@ -78,6 +78,7 @@ Die App hat eine helle Hauptarbeitsfläche und dunkle Einstellungs-/Adminbereich
 - Primäre Aktion: vorhandene blaue Button-Variante.
 - Sekundäre Aktion: neutral oder dunkler/slatefarben, nicht mit der Primäraktion verwechselbar.
 - Destruktive Aktion: Rot, mit klarer Bezeichnung und gegebenenfalls Bestätigung.
+- Kompakte Lösch- und Entfernen-Buttons mit einem X (`×`) statt einem Minuszeichen kennzeichnen; die konkrete Aktion muss über `title` und `aria-label` erkennbar sein.
 - Icon-Buttons kompakt und quadratisch halten; `title` und ein passendes `aria-label` ergänzen.
 - Hover-, Fokus-, Aktiv- und Disabled-Zustände explizit berücksichtigen. Globale Button-Regeln können lokale Komponenten beeinflussen; bei Bedarf lokale Regeln wie `.component-button:hover` setzen.
 
