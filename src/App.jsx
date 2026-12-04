@@ -32,6 +32,7 @@ import GlobalTooltip from './GlobalTooltip';
 const FileViewer = lazy(() => import('./FileViewer'));
 import UserAdminPanel, { CrewManagementButton, MultiSelect } from './UserAdminPanel';
 import {
+  LEVEL_DEFS,
   TAB_LEVELS,
   TAB_BOOL_KEYS,
   getAllowedFileSecurityLevels,
@@ -42,6 +43,26 @@ import {
   parseFileFolders,
   parseFileSecurityLevels
 } from './permissions';
+import {
+  buildOfflineFileUrls,
+  clearOfflineData,
+  isNetworkError,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+  selectOfflineProjects,
+  syncOfflineFiles
+} from './offlineCache.mjs';
+
+// Offline sind nur lesende Rechte aktiv; der Bauzeitenplan wird nicht offline gespeichert.
+const OFFLINE_BLOCKED_PERMISSIONS = new Set([
+  ...LEVEL_DEFS.map((def) => def.editKey),
+  "bauzeitenplan",
+  "createProject",
+  "deleteProject",
+  "manageUsers"
+]);
+const canUseOfflineMode = () =>
+  typeof window !== "undefined" && !window.electron && /^https?:$/.test(window.location.protocol);
 
 const LOGIN_TIP_INTERVAL_MS = 30000;
 const LOGIN_TIPS = [
@@ -1572,6 +1593,13 @@ export default function App() {
 
   const [projects, setProjects] = useState([]);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  // Zeitpunkt des Offline-Stands, solange die angezeigten Daten aus dem Offline-Speicher stammen.
+  const [offlineSnapshotAt, setOfflineSnapshotAt] = useState(null);
+  // Zählt jede Rückkehr aus dem Offline-Modus, damit Live-Synchronisierungen neu starten.
+  const [reconnectCount, setReconnectCount] = useState(0);
+  const [rolePermsLoaded, setRolePermsLoaded] = useState(false);
+  const [fileFoldersLoaded, setFileFoldersLoaded] = useState(false);
   const [mode, setMode] = useState("list");
   const [activeTab, setActiveTab] = useState("Allgemein");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -1903,12 +1931,17 @@ const [rolePerms, setRolePerms] = useState({});
 const [darkMode, setDarkMode] = useState(() => localStorage.getItem("baustellen_dark_mode") === "1");
 const [tooltipsEnabled, setTooltipsEnabled] = useState(true);
 
-useEffect(() => {
+const validateSession = () => {
+  const offline = canUseOfflineMode() && navigator.onLine === false;
   if (!pb.authStore.isValid) {
+    // Offline darf eine abgelaufene Sitzung die zuletzt gespeicherten Daten weiter lesen;
+    // sobald wieder Netz da ist, wird die Sitzung erneut geprüft.
+    if (offline && pb.authStore.model?.id) return;
     pb.authStore.clear();
     setUser(null);
     return;
   }
+  if (offline) return;
 
   pb.collection('users').authRefresh()
     .then(() => setUser(pb.authStore.model))
@@ -1918,6 +1951,24 @@ useEffect(() => {
         setUser(null);
       }
     });
+};
+
+useEffect(() => {
+  validateSession();
+}, []);
+
+useEffect(() => {
+  const handleOnline = () => {
+    setIsOnline(true);
+    validateSession();
+  };
+  const handleOffline = () => setIsOnline(false);
+  window.addEventListener("online", handleOnline);
+  window.addEventListener("offline", handleOffline);
+  return () => {
+    window.removeEventListener("online", handleOnline);
+    window.removeEventListener("offline", handleOffline);
+  };
 }, []);
 
 useEffect(() => {
@@ -1933,18 +1984,32 @@ useEffect(() => {
   return () => window.clearInterval(timer);
 }, [user]);
 
+const rolePermsListRef = useRef([]);
+const applyRolePermsList = (list) => {
+  rolePermsListRef.current = list;
+  setRolePerms(Object.fromEntries(list.flatMap((role) => [[role.id, role], [role.role, role]])));
+};
+
 const loadRolePerms = async () => {
   try {
     const list = await pb.collection("role_permissions").getFullList({ requestKey: null });
-    setRolePerms(Object.fromEntries(list.flatMap((role) => [[role.id, role], [role.role, role]])));
+    applyRolePermsList(list);
+    setRolePermsLoaded(true);
   } catch (err) {
+    if (canUseOfflineMode() && isNetworkError(err)) {
+      const snapshot = await loadOfflineSnapshot(pb.authStore.model?.id);
+      if (snapshot) {
+        applyRolePermsList(snapshot.rolePermissions);
+        return;
+      }
+    }
     console.error("Berechtigungen konnten nicht geladen werden:", err);
   }
 };
 
 useEffect(() => {
   if (user) loadRolePerms();
-}, [user?.id]);
+}, [user?.id, isOnline, offlineSnapshotAt === null]);
 
 useEffect(() => {
   const userId = user?.id;
@@ -1994,7 +2059,7 @@ useEffect(() => {
       } catch (error) {
         if (!active) return;
         console.error("Live-Synchronisierung der Benachrichtigungen fehlgeschlagen:", error);
-        setToast("Live-Synchronisierung der Benachrichtigungen fehlgeschlagen");
+        if (!isNetworkError(error)) setToast("Live-Synchronisierung der Benachrichtigungen fehlgeschlagen");
       }
 
       const records = await collection.getFullList({
@@ -2029,7 +2094,7 @@ useEffect(() => {
         unsubscribe = undefined;
       }
       console.error("Benachrichtigungen konnten nicht synchronisiert werden:", error);
-      setToast("Benachrichtigungen konnten nicht synchronisiert werden");
+      if (!isNetworkError(error)) setToast("Benachrichtigungen konnten nicht synchronisiert werden");
     }
   };
 
@@ -2038,7 +2103,7 @@ useEffect(() => {
     active = false;
     if (unsubscribe) unsubscribe();
   };
-}, [user?.id]);
+}, [user?.id, reconnectCount]);
 
 const assignedRoles = (user?.roles || []).map((id) => rolePerms[id]).filter(Boolean);
 const effectiveSecurityLevel = getEffectiveSecurityLevel(assignedRoles);
@@ -2070,7 +2135,14 @@ useEffect(() => {
 }, [user?.id, user?.defaultFileSecurityLevel, effectiveSecurityLevel]);
 
 const hasAdminRole = assignedRoles.some((role) => role.role === "admin");
+const isOfflineReadOnly = canUseOfflineMode() && (!isOnline || !!offlineSnapshotAt);
+const wasOfflineReadOnlyRef = useRef(isOfflineReadOnly);
+useEffect(() => {
+  if (wasOfflineReadOnlyRef.current && !isOfflineReadOnly) setReconnectCount((count) => count + 1);
+  wasOfflineReadOnlyRef.current = isOfflineReadOnly;
+}, [isOfflineReadOnly]);
 const can = (permission) => {
+  if (isOfflineReadOnly && OFFLINE_BLOCKED_PERMISSIONS.has(permission)) return false;
   if (hasAdminRole) return true;
   if (permission === "manageUsers") return false;
   return assignedRoles.some((role) => !!role[permission]);
@@ -2094,6 +2166,79 @@ const isRestrictedUser = !hasAdminRole
   && (assignedRoles.length === 0 || assignedRoles.every((role) => !!role.onlyAssignedProjects));
 const canEditAnyProjectTab = ["Allgemein", "Dateien", "Masten", "Aufmaß", "Abrechnung"].some(canEditTab);
 const visibleTabs = tabs.filter(canViewTab);
+
+// Offline-Speicher (nur Web/PWA): sichtbare Baustellen und deren sichtbare Dateien.
+const offlineDataFresh = canUseOfflineMode() && isOnline && !!user?.id
+  && projectsLoaded && !offlineSnapshotAt && rolePermsLoaded && fileFoldersLoaded;
+const offlineProjects = offlineDataFresh
+  ? selectOfflineProjects(projects, allowedStatuses, getProjectStatuses)
+  : null;
+const offlineFileUrls = offlineProjects
+  ? buildOfflineFileUrls(
+    canViewTab("Dateien") ? offlineProjects : [],
+    getUserVisibleProjectFiles,
+    (project, fileName) => pb.files.getURL(project, fileName)
+  )
+  : null;
+const offlineFileSignature = offlineFileUrls ? offlineFileUrls.join("\n") : null;
+const offlineFileUrlsRef = useRef([]);
+offlineFileUrlsRef.current = offlineFileUrls || [];
+
+useEffect(() => {
+  if (!offlineProjects) return undefined;
+  const timer = window.setTimeout(() => {
+    saveOfflineSnapshot({
+      userId: user.id,
+      projects: offlineProjects,
+      rolePermissions: rolePermsListRef.current,
+      fileFolders
+    }).catch((error) => console.warn("Offline-Daten konnten nicht gespeichert werden:", error));
+  }, 1500);
+  return () => window.clearTimeout(timer);
+}, [offlineDataFresh, projects, rolePerms, fileFolders, allowedStatuses ? [...allowedStatuses].join("|") : ""]);
+
+useEffect(() => {
+  if (offlineFileSignature === null) return undefined;
+  let cancelled = false;
+  let token = "";
+  let tokenFetchedAt = 0;
+  const resolveDownloadUrl = async (url) => {
+    // Datei-Token sind nur kurz gültig, daher regelmäßig erneuern.
+    if (!token || Date.now() - tokenFetchedAt > 60000) {
+      token = await pb.files.getToken().catch(() => "");
+      tokenFetchedAt = Date.now();
+    }
+    return token ? `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}` : url;
+  };
+  const timer = window.setTimeout(async () => {
+    if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+    try {
+      const result = await syncOfflineFiles({
+        urls: offlineFileUrlsRef.current,
+        resolveDownloadUrl,
+        isCancelled: () => cancelled
+      });
+      if (result.skipped) console.info("Offline-Dateien: übersprungen", result);
+    } catch (error) {
+      console.warn("Offline-Dateien konnten nicht abgeglichen werden:", error);
+    }
+  }, 3000);
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timer);
+  };
+}, [offlineFileSignature]);
+
+useEffect(() => {
+  // Ohne angemeldeten Nutzer keine Baustellendaten auf dem Gerät behalten.
+  if (!user?.id && canUseOfflineMode()) {
+    clearOfflineData();
+    setRolePermsLoaded(false);
+    setFileFoldersLoaded(false);
+    setOfflineSnapshotAt(null);
+  }
+}, [user?.id]);
+
 const guardBzp = (fn) => (...args) => {
   if (!can("editBauzeitenplan")) {
     setToast("Keine Berechtigung zum Bearbeiten des Bauzeitenplans");
@@ -2720,6 +2865,8 @@ const handleLogin = async (e) => {
       setLoginNotice({ type: "warning", text: "Dein Konto wurde noch nicht von einem Admin freigeschaltet. Bitte warte auf die Freigabe." });
     } else if (err?.status === 400) {
       setLoginNotice({ type: "error", text: "E-Mail oder Passwort ist falsch." });
+    } else if (isNetworkError(err)) {
+      setLoginNotice({ type: "warning", text: "Keine Internetverbindung. Anmelden ist nur online möglich; offline stehen nur Daten einer bestehenden Anmeldung zur Verfügung." });
     } else {
       setLoginNotice({ type: "error", text: "Login fehlgeschlagen: " + err.message });
     }
@@ -2837,7 +2984,16 @@ const createLogEntry = (message) => {
       requestKey: null,
     });
     setProjects(records);
+    setOfflineSnapshotAt(null);
   } catch (error) {
+    if (canUseOfflineMode() && isNetworkError(error)) {
+      const snapshot = await loadOfflineSnapshot(pb.authStore.model?.id);
+      if (snapshot) {
+        setProjects(snapshot.projects);
+        setOfflineSnapshotAt(snapshot.savedAt);
+        return;
+      }
+    }
     console.error("Fehler beim Laden:", error);
     setToast("Serververbindung fehlgeschlagen");
   } finally {
@@ -2845,9 +3001,17 @@ const createLogEntry = (message) => {
   }
 };
 
+  // Beim Start, nach Anmeldung und sobald wieder Netz da ist neu laden.
   useEffect(() => {
     loadProjects();
-  }, []);
+  }, [user?.id, isOnline]);
+
+  // Netz gemeldet, aber Server nicht erreichbar (z. B. schlechter Empfang): regelmäßig erneut versuchen.
+  useEffect(() => {
+    if (!offlineSnapshotAt || !isOnline) return undefined;
+    const timer = window.setInterval(loadProjects, 30000);
+    return () => window.clearInterval(timer);
+  }, [offlineSnapshotAt, isOnline]);
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -2928,7 +3092,15 @@ const createLogEntry = (message) => {
         requestKey: null
       });
       setFileFolders(records);
+      setFileFoldersLoaded(true);
     } catch (error) {
+      if (canUseOfflineMode() && isNetworkError(error)) {
+        const snapshot = await loadOfflineSnapshot(pb.authStore.model?.id);
+        if (snapshot) {
+          setFileFolders(snapshot.fileFolders);
+          return;
+        }
+      }
       console.error("Dateiordner konnten nicht geladen werden:", error);
       setToast("Dateiordner konnten nicht geladen werden.");
     }
@@ -2936,7 +3108,7 @@ const createLogEntry = (message) => {
 
   useEffect(() => {
     if (user?.id) loadFileFolders();
-  }, [user?.id]);
+  }, [user?.id, isOnline, offlineSnapshotAt === null]);
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -5285,7 +5457,8 @@ const createProject = async () => {
       } catch (error) {
         if (active) {
           console.error('Einstellungen konnten nicht synchronisiert werden:', error);
-          setSettingsSyncError("Einstellungen konnten nicht synchronisiert werden.");
+          // Offline kein Fehlerhinweis; nach dem Wiederverbinden wird erneut synchronisiert.
+          if (!isNetworkError(error)) setSettingsSyncError("Einstellungen konnten nicht synchronisiert werden.");
           setReminderSettingsLoadedFor(userId);
         }
       }
@@ -5296,7 +5469,7 @@ const createProject = async () => {
       active = false;
       if (unsubscribe) unsubscribe();
     };
-  }, [user?.id]);
+  }, [user?.id, reconnectCount]);
 
   useEffect(() => {
     const userId = user?.id;
@@ -6278,6 +6451,16 @@ const createProject = async () => {
 
         {/* --- 1. STATISCHER HEADER (Bleibt immer oben) --- */}
         <div className={`sidebar-header-static${mode === "list" ? " project-list-mode" : ""}`}>
+      {isOfflineReadOnly && (
+        <div className="offline-banner" role="status">
+          <strong>Offline – nur Lesen</strong>
+          <span>
+            {offlineSnapshotAt
+              ? `Stand vom ${new Date(offlineSnapshotAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
+              : "Änderungen sind erst wieder mit Internetverbindung möglich."}
+          </span>
+        </div>
+      )}
       <div className="header-bar">
         {can("createProject") && (
         <button onClick={() => {
@@ -8979,7 +9162,7 @@ const createProject = async () => {
           document.body
         )}
         <ReleaseNotesDialog
-          userId={user?.id}
+          userId={isOfflineReadOnly ? null : user?.id}
           historyOpen={changelogOpen}
           onCloseHistory={() => {
             setChangelogOpen(false);
@@ -9073,7 +9256,7 @@ const createProject = async () => {
       </main>
 
       <BauzeitenplanModal
-        open={bauzeitenplanOpen}
+        open={bauzeitenplanOpen && can("bauzeitenplan")}
         onClose={() => setBauzeitenplanOpen(false)}
         projectRows={bzpProjectRows}
         crews={isRestrictedUser ? crews.filter((c) => (user?.crews || []).includes(c.id)) : crews}
@@ -9488,7 +9671,7 @@ const createProject = async () => {
               </div>
             )}
 
-            {fileFolderPopupOpen && hasAdminRole && createPortal(
+            {fileFolderPopupOpen && hasAdminRole && !isOfflineReadOnly && createPortal(
               <div
                 className="settings-file-folder-overlay"
                 role="presentation"
@@ -9612,7 +9795,7 @@ const createProject = async () => {
                     onCreateCrew={guardBzp(addCrew)}
                     onDeleteCrew={guardBzp(deleteCrew)}
                     onReorderCrews={guardBzp(reorderCrews)}
-                    canManageFileFolders={hasAdminRole}
+                    canManageFileFolders={hasAdminRole && !isOfflineReadOnly}
                     onManageFileFolders={() => {
                       setNewFileFolderName("");
                       setFileFolderPopupOpen(true);
