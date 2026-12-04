@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Sicherheit: PDF-Vorschau gegen präparierte PDF-Dateien abgesichert; „Im Browser öffnen“ zeigt HTML-, SVG- und ähnliche Dateien nur noch als Text an.
+- Sicherheit (Desktop-App): ungenutzte Datei- und Systemfunktionen entfernt, fremde Seiten und Fenster werden nicht mehr in der App geöffnet.
+
 ## 1.6.0
 
 - Projektdateien werden vom Server nur noch mit Anmeldung und passender Sicherheitsstufe (Datei und Ordner) ausgeliefert.
