@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- In den Einstellungen lässt sich festlegen, wie viel Speicher die Handy-App (PWA) offline für Dateien nutzen darf (in MB, 0 = keine Dateien). Darunter steht, wie viel belegt ist und welcher Baustellen-Stand offline gespeichert ist.
+- Offline werden standardmäßig nur laufende Baustellen gespeichert (ohne Proforma und Abgerechnet); welche Status offline gespeichert werden, lässt sich in den Einstellungen selbst auswählen.
+- Erlaubt der Browser das Speichern für die Seite nicht (z. B. Firefox ohne Speicher-Berechtigung), weist die App jetzt darauf hin, statt offline ohne Baustellen zu starten.
+
+## 1.6.0
+
 - Projektdateien werden vom Server nur noch mit Anmeldung und passender Sicherheitsstufe (Datei und Ordner) ausgeliefert.
 - Sicherheitsstufen und Ordner von Dateien über der eigenen Stufe lassen sich nicht mehr ändern; solche Dateien können auch nicht gelöscht werden.
 - Die Handy-App (PWA) startet auch ohne Internet: Sichtbare Baustellen und deren freigegebene Dateien werden auf dem Gerät gespeichert und lassen sich offline lesen. Offline ist Bearbeiten gesperrt, ein Hinweis zeigt den Datenstand; beim Abmelden werden die Offline-Daten gelöscht.

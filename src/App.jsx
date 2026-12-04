@@ -46,8 +46,13 @@ import {
 import {
   buildOfflineFileUrls,
   clearOfflineData,
+  getOfflineStorageUsage,
   isNetworkError,
   loadOfflineSnapshot,
+  MB,
+  normalizeOfflineStatuses,
+  normalizeOfflineStorageMb,
+  OFFLINE_MAX_FILE_BYTES,
   resolveProjectFileUrl,
   saveOfflineSnapshot,
   selectOfflineProjects,
@@ -1731,6 +1736,18 @@ export default function App() {
     const saved = Number(localStorage.getItem('settings_geo_cell_size_km'));
     return Number.isFinite(saved) ? Math.min(25, Math.max(0.1, Number(saved.toFixed(1)))) : 4;
   });
+  // Offline-Speicher für Dateien in MB (0 = keine Dateien offline).
+  const [offlineStorageMb, setOfflineStorageMb] = useState(() =>
+    normalizeOfflineStorageMb(localStorage.getItem('settings_offline_storage_mb')));
+  const [offlineStorageInput, setOfflineStorageInput] = useState(() => String(offlineStorageMb));
+  // Status, deren Baustellen offline gespeichert werden (Standard: ohne Proforma/Abgerechnet).
+  const [offlineStatuses, setOfflineStatuses] = useState(() =>
+    normalizeOfflineStatuses(localStorage.getItem('settings_offline_statuses'), STATUS_ORDER));
+  const [offlineUsage, setOfflineUsage] = useState(null);
+  const [offlineUsageVersion, setOfflineUsageVersion] = useState(0);
+  // Der Browser verweigert das Speichern (z. B. Firefox ohne Speicher-Berechtigung).
+  const [offlineSaveFailed, setOfflineSaveFailed] = useState(false);
+  const offlineSaveWarnedRef = useRef(false);
 
   const [originalProject, setOriginalProject] = useState(null);
   const formRef = useRef(null);
@@ -2227,7 +2244,7 @@ const offlineDataFresh = canUseOfflineMode() && !connectionOffline && !!user?.id
   && projectsFreshFor === user.id && sessionVerifiedFor === user.id
   && rolePermsLoaded && fileFoldersLoaded;
 const offlineProjects = offlineDataFresh
-  ? selectOfflineProjects(projects, allowedStatuses, getProjectStatuses)
+  ? selectOfflineProjects(projects, allowedStatuses, getProjectStatuses, new Set(offlineStatuses))
   : null;
 const offlineFileUrls = offlineProjects
   ? buildOfflineFileUrls(
@@ -2248,10 +2265,22 @@ useEffect(() => {
       projects: offlineProjects,
       rolePermissions: rolePermsListRef.current,
       fileFolders
-    }).catch((error) => console.warn("Offline-Daten konnten nicht gespeichert werden:", error));
+    })
+      .then(() => {
+        setOfflineSaveFailed(false);
+        setOfflineUsageVersion((version) => version + 1);
+      })
+      .catch((error) => {
+        console.warn("Offline-Daten konnten nicht gespeichert werden:", error);
+        setOfflineSaveFailed(true);
+        if (!offlineSaveWarnedRef.current) {
+          offlineSaveWarnedRef.current = true;
+          setToast("Offline-Modus nicht verfügbar: Der Browser erlaubt kein Speichern für diese Seite.");
+        }
+      });
   }, 1500);
   return () => window.clearTimeout(timer);
-}, [offlineDataFresh, projects, rolePerms, fileFolders, allowedStatuses ? [...allowedStatuses].join("|") : ""]);
+}, [offlineDataFresh, projects, rolePerms, fileFolders, allowedStatuses ? [...allowedStatuses].join("|") : "", offlineStatuses.join("|")]);
 
 useEffect(() => {
   if (offlineFileSignature === null) return undefined;
@@ -2269,21 +2298,55 @@ useEffect(() => {
   const timer = window.setTimeout(async () => {
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
     try {
+      const maxTotalBytes = offlineStorageMb * MB;
       const result = await syncOfflineFiles({
         urls: offlineFileUrlsRef.current,
         resolveDownloadUrl,
-        isCancelled: () => cancelled
+        isCancelled: () => cancelled,
+        maxTotalBytes,
+        maxFileBytes: Math.min(OFFLINE_MAX_FILE_BYTES, maxTotalBytes)
       });
       if (result.skipped) console.info("Offline-Dateien: übersprungen", result);
     } catch (error) {
       console.warn("Offline-Dateien konnten nicht abgeglichen werden:", error);
+      if (!isNetworkError(error)) setOfflineSaveFailed(true);
+    } finally {
+      setOfflineUsageVersion((version) => version + 1);
     }
   }, 3000);
   return () => {
     cancelled = true;
     window.clearTimeout(timer);
   };
-}, [offlineFileSignature]);
+}, [offlineFileSignature, offlineStorageMb]);
+
+// Belegung des Offline-Speichers für die Einstellungen (nur solange der Dialog offen ist).
+useEffect(() => {
+  if (!settingsOpen || !user?.id || !canUseOfflineMode()) return undefined;
+  let active = true;
+  getOfflineStorageUsage(user.id)
+    .then((usage) => { if (active) setOfflineUsage(usage); })
+    .catch((error) => console.warn("Offline-Speicher konnte nicht ausgelesen werden:", error));
+  return () => { active = false; };
+}, [settingsOpen, user?.id, offlineUsageVersion]);
+
+const commitOfflineStorageInput = () => {
+  const next = normalizeOfflineStorageMb(offlineStorageInput, offlineStorageMb);
+  setOfflineStorageMb(next);
+  setOfflineStorageInput(String(next));
+};
+
+const formatStorageMb = (bytes) => `${(bytes / MB).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
+const offlineStorageStatus = !offlineUsage
+  ? "Wird ermittelt …"
+  : [
+    offlineStorageMb === 0
+      ? "Keine Dateien offline"
+      : `Belegt ${formatStorageMb(offlineUsage.bytes)} von ${offlineStorageMb} MB · ${offlineUsage.files} ${offlineUsage.files === 1 ? "Datei" : "Dateien"}`,
+    offlineUsage.savedAt
+      ? `${offlineUsage.projects} ${offlineUsage.projects === 1 ? "Baustelle" : "Baustellen"} offline, Stand ${new Date(offlineUsage.savedAt).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}`
+      : "Noch keine Baustellen offline gespeichert"
+  ].join(" · ");
 
 useEffect(() => {
   // Ohne angemeldeten Nutzer keine Baustellendaten auf dem Gerät behalten.
@@ -5415,6 +5478,15 @@ const createProject = async () => {
     localStorage.setItem('settings_geo_cell_size_km', String(settingsGeoCellSizeKm));
   }, [settingsGeoCellSizeKm]);
 
+  useEffect(() => {
+    localStorage.setItem('settings_offline_storage_mb', String(offlineStorageMb));
+    setOfflineStorageInput(String(offlineStorageMb));
+  }, [offlineStorageMb]);
+
+  useEffect(() => {
+    localStorage.setItem('settings_offline_statuses', JSON.stringify(offlineStatuses));
+  }, [offlineStatuses]);
+
   // Geräteübergreifende Synchronisierung der Einstellungen über PocketBase (user_settings)
   const buildSettingsPayload = (source) => ({
     proformaReminderDays: Number(source.proformaReminderDays),
@@ -5426,7 +5498,9 @@ const createProject = async () => {
     heatBlur: Number(source.heatBlur),
     geoOverlayMode: String(source.geoOverlayMode || 'heat'),
     geoCellSizeKm: Number(source.geoCellSizeKm),
-    tooltipsEnabled: source.tooltipsEnabled !== false && source.tooltipsEnabled !== 'false'
+    tooltipsEnabled: source.tooltipsEnabled !== false && source.tooltipsEnabled !== 'false',
+    offlineStorageMb: normalizeOfflineStorageMb(source.offlineStorageMb),
+    offlineStatuses: normalizeOfflineStatuses(source.offlineStatuses, STATUS_ORDER)
   });
   const currentSettingsPayload = buildSettingsPayload({
     proformaReminderDays,
@@ -5439,7 +5513,9 @@ const createProject = async () => {
     heatBlur: settingsHeatBlur,
     geoOverlayMode: settingsGeoOverlayMode,
     geoCellSizeKm: settingsGeoCellSizeKm,
-    tooltipsEnabled
+    tooltipsEnabled,
+    offlineStorageMb,
+    offlineStatuses
   });
   const currentSettingsJson = JSON.stringify(currentSettingsPayload);
   const settingsPayloadRef = useRef(currentSettingsPayload);
@@ -5486,6 +5562,8 @@ const createProject = async () => {
       merged.heatRadius = valid(merged.heatRadius, current.heatRadius);
       merged.heatBlur = valid(merged.heatBlur, current.heatBlur);
       merged.geoCellSizeKm = valid(merged.geoCellSizeKm, current.geoCellSizeKm);
+      merged.offlineStorageMb = normalizeOfflineStorageMb(data.offlineStorageMb, current.offlineStorageMb);
+      merged.offlineStatuses = normalizeOfflineStatuses(data.offlineStatuses, STATUS_ORDER, current.offlineStatuses);
       settingsSyncedJsonRef.current = JSON.stringify(merged);
       setProformaReminderDays(merged.proformaReminderDays);
       setProformaReminderEnabled(merged.proformaReminderEnabled);
@@ -5498,6 +5576,8 @@ const createProject = async () => {
       setSettingsGeoOverlayMode(merged.geoOverlayMode);
       setSettingsGeoCellSizeKm(merged.geoCellSizeKm);
       setTooltipsEnabled(merged.tooltipsEnabled);
+      setOfflineStorageMb(merged.offlineStorageMb);
+      setOfflineStatuses(merged.offlineStatuses);
     };
 
     const init = async () => {
@@ -9508,6 +9588,55 @@ const createProject = async () => {
                         </div>
                       )
                     },
+                    ...(canUseOfflineMode() ? [{
+                      key: 'offline-statuses',
+                      label: 'Offline speichern',
+                      control: (
+                        <div className="settings-offline-statuses">
+                        <MultiSelect
+                          options={STATUS_ORDER.map((status) => ({ id: status, label: status }))}
+                          selected={offlineStatuses}
+                          placeholder="Status für den Offline-Speicher"
+                          summary={(ids) => ids.length === STATUS_ORDER.length ? "Alle Status" : `${ids.length} von ${STATUS_ORDER.length} Status`}
+                          onChange={(id, checked) => {
+                            const next = checked ? [...offlineStatuses, id] : offlineStatuses.filter((status) => status !== id);
+                            if (next.length === 0) return;
+                            setOfflineStatuses(STATUS_ORDER.filter((status) => next.includes(status)));
+                          }}
+                        />
+                        </div>
+                      )
+                    }, {
+                      key: 'offline-storage',
+                      label: 'Offline-Speicher',
+                      control: (
+                        <div className="settings-offline-storage">
+                          <label className="settings-reminder-days">
+                            <input
+                              type="number"
+                              min={0}
+                              max={10000}
+                              step={50}
+                              inputMode="numeric"
+                              aria-label="Offline-Speicher für Dateien in MB (0 = keine Dateien offline)"
+                              title="0 = keine Dateien offline; Baustellendaten bleiben gespeichert"
+                              value={offlineStorageInput}
+                              onChange={(event) => setOfflineStorageInput(event.target.value)}
+                              onBlur={commitOfflineStorageInput}
+                              onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                              className="mast-input-base"
+                            />
+                            <span>MB</span>
+                          </label>
+                          <span className="settings-offline-storage-status" aria-live="polite">{offlineStorageStatus}</span>
+                          {offlineSaveFailed && (
+                            <span role="alert" className="settings-offline-storage-warning">
+                              Der Browser erlaubt kein Speichern für diese Seite. Bitte in den Website-Einstellungen das Speichern von Daten erlauben, sonst funktioniert der Offline-Modus nicht.
+                            </span>
+                          )}
+                        </div>
+                      )
+                    }] : []),
                     {
                       key: 'darkmode',
                       label: 'Dark Mode',
