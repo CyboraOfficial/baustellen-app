@@ -2,3 +2,4 @@
 - Vor UI-Änderungen `UI_UX_GUIDELINES.md` lesen und bestehende Komponenten und Farben wiederverwenden.
 - Die Backend-URL wird in `src/pocketbase.js` anhand von `import.meta.env.MODE` umgeschaltet.
 - Major und Minor werden in `package.json` vorgegeben; die Patch-Version erhöht GitHub Actions beim Push.
+- Vor jedem PR die Änderungen auf Fehler und ausnutzbare Sicherheitslücken prüfen, inklusive PocketBase-Regeln, `pb_hooks`, Datei-Zugriff/Sicherheitsstufen und Electron. Funde beheben oder im PR unter „Prüfung“ benennen.

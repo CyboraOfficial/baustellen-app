@@ -1,19 +1,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("desktopAPI", {
-  listProjects: () => ipcRenderer.invoke("projects:list"),
-  createProject: (project) => ipcRenderer.invoke("projects:create", project),
-  updateProject: (project) => ipcRenderer.invoke("projects:update", project),
-  deleteProject: (id) => ipcRenderer.invoke('projects:delete', id),
-  chooseBaseFolder: () => ipcRenderer.invoke("settings:chooseBaseFolder"),
   getDownloadFolder: () => ipcRenderer.invoke("settings:getDownloadFolder"),
   setDownloadFolder: (folder) => ipcRenderer.invoke("settings:setDownloadFolder", folder),
   chooseDownloadFolder: () => ipcRenderer.invoke("settings:chooseDownloadFolder"),
-  openPath: (filePath) => ipcRenderer.invoke("shell:openPath", filePath),
-  showItemInFolder: (filePath) => ipcRenderer.invoke("shell:showItemInFolder", filePath),
-  uploadFile: (data) => ipcRenderer.invoke("upload-file", data),
-  openFile: (filePath) => ipcRenderer.invoke("open-file", filePath),
-  deleteFile: (data) => ipcRenderer.invoke('delete-file', data),
   saveProjectFile: (data) => ipcRenderer.invoke('files:saveProjectFile', data),
   openFileInBrowser: (data) => ipcRenderer.invoke('files:openInBrowser', data),
   
@@ -37,12 +27,6 @@ contextBridge.exposeInMainWorld("desktopAPI", {
   startDownload: () => ipcRenderer.send('start-download'),
   installUpdate: () => ipcRenderer.send('install-update'),
   
-  onProjectsChanged: (callback) => {
-    const listener = () => callback();
-    ipcRenderer.on("projects-changed", listener);
-    return () => ipcRenderer.removeListener("projects-changed", listener);
-  },
-
   onAppVersion: (callback) => {
     ipcRenderer.on('app-version', (_event, version) => callback(version));
   },
@@ -57,8 +41,8 @@ contextBridge.exposeInMainWorld("desktopAPI", {
   // IN DEINER electron/preload.js ganz unten:
 
   send: (channel, data) => {
-    // WICHTIG: Prüfe, ob 'install-update' hier wirklich EXAKT so drin steht!
-    let validChannels = ['open-file', 'open-external-file', 'check-updates', 'start-download', 'install-update']; 
+    // Nur die Updater-Kanäle; Dateien/URLs öffnet die Oberfläche nicht direkt über den Hauptprozess.
+    const validChannels = ['check-updates', 'start-download', 'install-update'];
     if (validChannels.includes(channel)) {
       ipcRenderer.send(channel, data);
     } else {

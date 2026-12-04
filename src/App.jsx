@@ -58,6 +58,7 @@ import {
   selectOfflineProjects,
   syncOfflineFiles
 } from './offlineCache.mjs';
+import { getSafeBrowserPreviewType } from './fileBrowserPreview.mjs';
 
 // Offline sind nur lesende Rechte aktiv; der Bauzeitenplan wird nicht offline gespeichert.
 const OFFLINE_BLOCKED_PERMISSIONS = new Set([
@@ -2893,9 +2894,8 @@ const openProjectFileInBrowser = async (project, fileName) => {
       const result = await window.desktopAPI.openFileInBrowser({ fileName, data });
       if (!result?.success) throw new Error("Datei konnte nicht im Browser geöffnet werden.");
     } else {
-      const previewUrl = URL.createObjectURL(new Blob([data], {
-        type: response.headers.get("content-type") || "application/octet-stream"
-      }));
+      // Nie den Server-Typ übernehmen: HTML/SVG würden sonst im Ursprung der App ausgeführt.
+      const previewUrl = URL.createObjectURL(new Blob([data], { type: getSafeBrowserPreviewType(fileName) }));
       browserWindow.location.replace(previewUrl);
       window.setTimeout(() => URL.revokeObjectURL(previewUrl), 30 * 60 * 1000);
     }
