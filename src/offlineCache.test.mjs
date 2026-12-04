@@ -4,10 +4,27 @@ import {
   buildOfflineFileUrls,
   isPocketBaseFileUrl,
   normalizeFileCacheUrl,
+  resolveProjectFileUrl,
   selectOfflineProjects
 } from "./offlineCache.mjs";
 
 const getStatuses = (project) => project.statuses || [];
+
+test("Projektdateien nutzen offline den Cache und online einen Datei-Token", async () => {
+  let tokenCalls = 0;
+  const pb = { files: {
+    getToken: async () => { tokenCalls += 1; return "token"; },
+    getURL: (_project, fileName, options) => `${fileName}${options ? `?token=${options.token}` : ""}`
+  } };
+  assert.equal(await resolveProjectFileUrl(pb, {}, "plan.pdf", true), "plan.pdf");
+  assert.equal(tokenCalls, 0);
+  assert.equal(await resolveProjectFileUrl(pb, {}, "plan.pdf", false), "plan.pdf?token=token");
+  assert.equal(tokenCalls, 1);
+  pb.files.getToken = async () => "";
+  await assert.rejects(resolveProjectFileUrl(pb, {}, "plan.pdf", false), /Datei-Token/);
+  pb.files.getToken = async () => { throw new Error("Netzwerkfehler"); };
+  await assert.rejects(resolveProjectFileUrl(pb, {}, "plan.pdf", false), /Netzwerkfehler/);
+});
 
 test("Datei-Token wird aus der Cache-URL entfernt, andere Parameter bleiben", () => {
   assert.equal(

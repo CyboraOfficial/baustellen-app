@@ -37,6 +37,13 @@ export const isNetworkError = (error) =>
   || error?.originalError instanceof TypeError
   || error instanceof TypeError;
 
+export const resolveProjectFileUrl = async (pb, project, fileName, offline) => {
+  if (offline) return pb.files.getURL(project, fileName);
+  const token = await pb.files.getToken();
+  if (!token) throw new Error("Datei-Token konnte nicht geladen werden.");
+  return pb.files.getURL(project, fileName, { token });
+};
+
 // Nur Baustellen, die auch in der Liste erscheinen (Status-Freigabe der Rolle).
 export const selectOfflineProjects = (projects, allowedStatuses, getStatuses) =>
   (Array.isArray(projects) ? projects : []).filter((project) =>

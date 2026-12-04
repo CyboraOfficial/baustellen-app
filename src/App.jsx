@@ -48,6 +48,7 @@ import {
   clearOfflineData,
   isNetworkError,
   loadOfflineSnapshot,
+  resolveProjectFileUrl,
   saveOfflineSnapshot,
   selectOfflineProjects,
   syncOfflineFiles
@@ -2663,18 +2664,8 @@ const saveFileUploadSecurityLevel = async (requestedLevel) => {
   }
 };
 
-const getProjectFileUrl = async (project, fileName) => {
-  const fallbackUrl = pb.files.getURL(project, fileName);
-
-  try {
-    const token = await pb.files.getToken();
-    if (!token) return fallbackUrl;
-    return pb.files.getURL(project, fileName, { token });
-  } catch (err) {
-    console.warn("Datei-Token konnte nicht geladen werden, nutze Fallback-URL.", err);
-    return fallbackUrl;
-  }
-};
+const getProjectFileUrl = (project, fileName) =>
+  resolveProjectFileUrl(pb, project, fileName, connectionOffline);
 
 const getProjectFileIconType = (fileName) => {
   const extension = fileName.split(".").pop()?.toLowerCase() || "";
