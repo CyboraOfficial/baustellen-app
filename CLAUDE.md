@@ -1,0 +1,4 @@
+- Bei nutzerrelevanten Änderungen einen kurzen deutschen Stichpunkt unter `Unveröffentlicht` in `APP_CHANGELOG.md` ergänzen.
+- Vor UI-Änderungen `UI_UX_GUIDELINES.md` lesen und bestehende Komponenten und Farben wiederverwenden.
+- Die Backend-URL wird in `src/pocketbase.js` anhand von `import.meta.env.MODE` umgeschaltet.
+- Major und Minor werden in `package.json` vorgegeben; die Patch-Version erhöht GitHub Actions beim Push.

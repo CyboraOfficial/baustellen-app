@@ -2,7 +2,10 @@
 
 ## Unveröffentlicht
 
+- Die Handy-App (PWA) startet auch ohne Internet: Sichtbare Baustellen und deren freigegebene Dateien werden auf dem Gerät gespeichert und lassen sich offline lesen. Offline ist Bearbeiten gesperrt, ein Hinweis zeigt den Datenstand; beim Abmelden werden die Offline-Daten gelöscht.
+
 ## 1.5.9
+- Formatierung von Text angepasst
 
 ## 1.5.8
 

@@ -179,7 +179,15 @@ export default function FileViewer({ fileName: mainFileName, fileNames, projectN
     const loadFile = async () => {
       setLoading(true);
       try {
-        const response = await fetch(url, { signal: controller.signal });
+        let response;
+        try {
+          response = await fetch(url, { signal: controller.signal });
+        } catch (error) {
+          if (error.name !== "AbortError" && navigator.onLine === false) {
+            throw new Error("Datei offline nicht verfügbar. Sie wird beim nächsten Online-Start gespeichert.");
+          }
+          throw error;
+        }
         if (!response.ok) throw new Error(`Datei konnte nicht geladen werden (HTTP ${response.status}).`);
 
         if (previewKind === "text") {
