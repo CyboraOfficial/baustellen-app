@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import changelog from "../APP_CHANGELOG.md?raw";
 import { pb } from "./pocketbase";
+import { isNetworkError } from "./offlineCache.mjs";
 import { compareVersions, parseReleaseNotes, releaseHistory, unreadReleaseNotes } from "./releaseNotes.mjs";
 
 const currentVersion = __APP_VERSION__;
@@ -50,6 +51,8 @@ export default function ReleaseNotesDialog({ userId, historyOpen = false, onClos
       } catch (err) {
         if (active) {
           console.error("Versionshinweise konnten nicht geladen werden:", err);
+          // Ohne Serververbindung (Offline-Modus) keinen Fehlerdialog zeigen.
+          if (isNetworkError(err)) return;
           setError("Die Versionshinweise konnten nicht geladen werden. Bitte erneut versuchen.");
         }
       }

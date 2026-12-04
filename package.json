@@ -2,7 +2,7 @@
   "name": "baustellen-app",
   "private": true,
   "license": "UNLICENSED",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "description": "App zur Verwaltung von Baustellen",
   "author": "CyboraOfficial",
   "main": "electron/main.js",
@@ -76,6 +76,10 @@
     "electron": "^31.7.7",
     "electron-builder": "^26.8.1",
     "vite": "^5.4.10",
-    "wait-on": "^8.0.1"
+    "vite-plugin-pwa": "^0.21.2",
+    "wait-on": "^8.0.1",
+    "workbox-core": "^7.3.0",
+    "workbox-precaching": "^7.3.0",
+    "workbox-routing": "^7.3.0"
   }
 }
