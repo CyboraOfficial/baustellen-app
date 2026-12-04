@@ -21,7 +21,8 @@ function PdfPages({ data, zoom, onError, onSize }) {
         const pdfjsLib = await import("pdfjs-dist/build/pdf");
         if (cancelled) return;
         pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        task = pdfjsLib.getDocument({ data: new Uint8Array(data.slice(0)) });
+        // isEvalSupported: false schließt CVE-2024-4367 (Skriptausführung über präparierte Schriften).
+        task = pdfjsLib.getDocument({ data: new Uint8Array(data.slice(0)), isEvalSupported: false });
         const doc = await task.promise;
         const firstPage = await doc.getPage(1);
         const { width, height } = firstPage.getViewport({ scale: 1 });
