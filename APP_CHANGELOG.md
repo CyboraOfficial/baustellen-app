@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Projektdateien werden vom Server nur noch mit Anmeldung und passender Sicherheitsstufe (Datei und Ordner) ausgeliefert.
+
 ## 1.5.9
 
 ## 1.5.8

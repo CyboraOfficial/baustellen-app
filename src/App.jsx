@@ -2450,17 +2450,11 @@ const saveFileUploadSecurityLevel = async (requestedLevel) => {
   }
 };
 
+// Projektdateien sind geschützt: ohne Datei-Token liefert der Server sie nicht aus.
 const getProjectFileUrl = async (project, fileName) => {
-  const fallbackUrl = pb.files.getURL(project, fileName);
-
-  try {
-    const token = await pb.files.getToken();
-    if (!token) return fallbackUrl;
-    return pb.files.getURL(project, fileName, { token });
-  } catch (err) {
-    console.warn("Datei-Token konnte nicht geladen werden, nutze Fallback-URL.", err);
-    return fallbackUrl;
-  }
+  const token = await pb.files.getToken();
+  if (!token) throw new Error("Datei-Token konnte nicht geladen werden.");
+  return pb.files.getURL(project, fileName, { token });
 };
 
 const getProjectFileIconType = (fileName) => {
