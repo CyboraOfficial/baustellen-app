@@ -43,7 +43,18 @@ jobs:
               exit 1
             fi
 
-            tag=$(npm version patch --no-git-tag-version)
+            # Neue Major/Minor-Version in package.json (noch ohne Tag) unverändert veröffentlichen,
+            # sonst die Patch-Version erhöhen.
+            if git rev-parse --verify --quiet "refs/tags/v$current" >/dev/null; then
+              tag=$(npm version patch --no-git-tag-version)
+            else
+              tag="v$current"
+            fi
+            latest=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+            if [[ -n "$latest" && "$(printf '%s\n%s\n' "$latest" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+              echo "::error::Version $tag is lower than the latest tag $latest. Set a higher version in package.json."
+              exit 1
+            fi
             if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
               echo "::error::Tag $tag already exists. Set an unused version in package.json."
               exit 1
