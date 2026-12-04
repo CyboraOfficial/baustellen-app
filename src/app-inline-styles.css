@@ -2575,3 +2575,37 @@
 .dark-mode #root :is(.jsx-style-abbc77aaba, .jsx-style-984718a4a0, .jsx-style-3f2c750448, .jsx-style-0b02b1c755, .jsx-style-b235082320):not(.sidebar *) { background: #242424 !important; color: #e5e5e5 !important; }
 .dark-mode #root :is(.jsx-style-f37debde2a, .jsx-style-9b27dfe3fb, .jsx-style-78b9924ceb, .jsx-style-e460430bab, .jsx-style-917d107f81, .jsx-style-31272445c4, .jsx-style-bd549449ac, .jsx-style-e6e98df82c, .jsx-style-5930ee4998, .jsx-style-c5a03beee0, .jsx-style-cbf4c4017b, .jsx-style-4e8ebd0074, .jsx-style-edcb52f3a0, .jsx-style-f3f46cfc08, .jsx-style-81da730164, .jsx-style-ba3444158d, .jsx-style-02f7dd128a, .jsx-style-a3ba9936d4, .jsx-style-4c888108fb, .jsx-style-79b4bc9626, .jsx-style-b830914ba5, .jsx-style-14810ebe41, .jsx-style-9cc04acdfc, .jsx-style-b5360e53d3, .jsx-style-00fe7effda, .jsx-style-01570a5b66) { border-color: #444 !important; }
 .dark-mode .sidebar :is(.jsx-style-2d6fba3c64, .jsx-style-8924604041, .jsx-style-bdcfeeb938, .jsx-style-4c888108fb, .jsx-style-0723c8c53a, .jsx-style-c417510339) { filter: invert(1) hue-rotate(180deg); }
+
+#root .settings-offline-storage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+#root .settings-offline-storage input {
+  width: 80px;
+}
+
+#root .settings-offline-storage-status {
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-color-slate-400);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+#root .settings-offline-storage-warning {
+  max-width: 320px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: var(--ui-font-size-sm);
+  color: #991b1b;
+  background: #fee2e2;
+  text-align: left;
+}
+
+#root .settings-offline-statuses .admin-crew-picker {
+  width: 240px;
+  max-width: 100%;
+}
