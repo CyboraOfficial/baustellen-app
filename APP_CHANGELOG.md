@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.6.0
+
 - Projektdateien werden vom Server nur noch mit Anmeldung und passender Sicherheitsstufe (Datei und Ordner) ausgeliefert.
 - Sicherheitsstufen und Ordner von Dateien über der eigenen Stufe lassen sich nicht mehr ändern; solche Dateien können auch nicht gelöscht werden.
 - Die Handy-App (PWA) startet auch ohne Internet: Sichtbare Baustellen und deren freigegebene Dateien werden auf dem Gerät gespeichert und lassen sich offline lesen. Offline ist Bearbeiten gesperrt, ein Hinweis zeigt den Datenstand; beim Abmelden werden die Offline-Daten gelöscht.
