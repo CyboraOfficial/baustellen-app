@@ -2,8 +2,19 @@
 // Gespeichert werden nur die Baustellen, die der Nutzer sehen darf, und deren sichtbare Dateien.
 
 export const OFFLINE_FILE_CACHE = "pb-files";
-export const OFFLINE_MAX_TOTAL_BYTES = 500 * 1024 * 1024;
-export const OFFLINE_MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const MB = 1024 * 1024;
+export const OFFLINE_STORAGE_DEFAULT_MB = 500;
+export const OFFLINE_STORAGE_MAX_MB = 10000;
+export const OFFLINE_MAX_TOTAL_BYTES = OFFLINE_STORAGE_DEFAULT_MB * MB;
+export const OFFLINE_MAX_FILE_BYTES = 50 * MB;
+
+// Vom Nutzer eingestellter Offline-Speicher in MB (0 = keine Dateien offline).
+export const normalizeOfflineStorageMb = (value, fallback = OFFLINE_STORAGE_DEFAULT_MB) => {
+  if (value === "" || value === null || value === undefined) return fallback;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(OFFLINE_STORAGE_MAX_MB, Math.max(0, Math.round(number)));
+};
 
 const DB_NAME = "baustellen-offline";
 const DB_VERSION = 1;
@@ -44,12 +55,32 @@ export const resolveProjectFileUrl = async (pb, project, fileName, offline) => {
   return pb.files.getURL(project, fileName, { token });
 };
 
-// Nur Baustellen, die auch in der Liste erscheinen (Status-Freigabe der Rolle).
-export const selectOfflineProjects = (projects, allowedStatuses, getStatuses) =>
-  (Array.isArray(projects) ? projects : []).filter((project) =>
-    project?.id
-    && (!allowedStatuses || getStatuses(project).some((status) => allowedStatuses.has(status)))
-  );
+// Standardmäßig nur laufende Baustellen offline speichern; Proforma und Abgerechnet nicht.
+export const OFFLINE_STATUSES_EXCLUDED_BY_DEFAULT = ["Proforma Müller", "Proforma HSW", "Proforma WN", "Abgerechnet"];
+
+export const getDefaultOfflineStatuses = (allStatuses) =>
+  allStatuses.filter((status) => !OFFLINE_STATUSES_EXCLUDED_BY_DEFAULT.includes(status));
+
+// Vom Nutzer gewählte Status für den Offline-Speicher (Reihenfolge wie allStatuses, mindestens einer).
+export const normalizeOfflineStatuses = (value, allStatuses, fallback = getDefaultOfflineStatuses(allStatuses)) => {
+  let list = value;
+  if (typeof list === "string") {
+    try { list = JSON.parse(list); } catch { list = null; }
+  }
+  if (!Array.isArray(list)) return fallback;
+  const selected = allStatuses.filter((status) => list.includes(status));
+  return selected.length ? selected : fallback;
+};
+
+// Nur Baustellen, die auch in der Liste erscheinen (Status-Freigabe der Rolle)
+// und einen der für offline gewählten Status haben.
+export const selectOfflineProjects = (projects, allowedStatuses, getStatuses, offlineStatuses = null) =>
+  (Array.isArray(projects) ? projects : []).filter((project) => {
+    if (!project?.id) return false;
+    const statuses = getStatuses(project);
+    return (!allowedStatuses || statuses.some((status) => allowedStatuses.has(status)))
+      && (!offlineStatuses || statuses.some((status) => offlineStatuses.has(status)));
+  });
 
 // Liefert die normalisierten Cache-URLs aller sichtbaren Dateien.
 export const buildOfflineFileUrls = (projects, getVisibleFiles, getUrl) => {
@@ -153,8 +184,34 @@ export const readResponseLimited = async (response, limit) => {
   return new Blob(chunks, { type: response.headers.get("content-type") || "" });
 };
 
-// Zu große Dateien merken, damit sie nicht bei jedem Abgleich erneut angefragt werden.
-const oversizedUrls = new Set();
+// Zu große Dateien merken (URL -> Grenze, die sie überschritten haben), damit sie nicht bei
+// jedem Abgleich erneut angefragt werden. Bei einer höheren Grenze wird es erneut versucht.
+const oversizedUrls = new Map();
+
+const cachedSize = async (cache, request) => {
+  const response = await cache.match(request);
+  return Number(response?.headers.get("content-length")) || 0;
+};
+
+// Belegter Offline-Speicher und Stand der gespeicherten Baustellen (für die Einstellungen).
+export const getOfflineStorageUsage = async (userId) => {
+  let files = 0;
+  let bytes = 0;
+  if (typeof caches !== "undefined" && await caches.has(OFFLINE_FILE_CACHE)) {
+    const cache = await caches.open(OFFLINE_FILE_CACHE);
+    for (const request of await cache.keys()) {
+      files += 1;
+      bytes += await cachedSize(cache, request);
+    }
+  }
+  const snapshot = await loadOfflineSnapshot(userId);
+  return {
+    files,
+    bytes,
+    savedAt: snapshot?.savedAt || null,
+    projects: Array.isArray(snapshot?.projects) ? snapshot.projects.length : 0
+  };
+};
 
 // Abgleiche laufen nacheinander: ein abgebrochener Durchlauf kann nach dem Start eines neuen
 // keine Datei mehr eintragen, die der neue bereits entfernt hat.
@@ -182,7 +239,7 @@ const runOfflineFileSync = async ({
   const existing = await cache.keys();
   let removed = 0;
   let totalBytes = 0;
-  const present = new Set();
+  const present = new Map();
 
   for (const request of existing) {
     const key = normalizeFileCacheUrl(request.url);
@@ -191,9 +248,22 @@ const runOfflineFileSync = async ({
       removed += 1;
       continue;
     }
-    present.add(key);
-    const response = await cache.match(request);
-    totalBytes += Number(response?.headers.get("content-length")) || 0;
+    const size = await cachedSize(cache, request);
+    present.set(key, { request, size });
+    totalBytes += size;
+  }
+
+  // Limit verkleinert: von hinten (älteste Baustellen) löschen, bis es wieder passt.
+  if (totalBytes > maxTotalBytes) {
+    for (const key of [...wanted].reverse()) {
+      if (totalBytes <= maxTotalBytes) break;
+      const entry = present.get(key);
+      if (!entry) continue;
+      await cache.delete(entry.request);
+      present.delete(key);
+      totalBytes -= entry.size;
+      removed += 1;
+    }
   }
 
   let cached = present.size;
@@ -204,7 +274,7 @@ const runOfflineFileSync = async ({
     const remaining = maxTotalBytes - totalBytes;
     // Budget ausgeschöpft: keine weiteren Downloads starten.
     if (remaining <= 0) break;
-    if (oversizedUrls.has(url)) {
+    if (oversizedUrls.has(url) && Math.min(maxFileBytes, remaining) <= oversizedUrls.get(url)) {
       skipped += 1;
       continue;
     }
@@ -218,7 +288,7 @@ const runOfflineFileSync = async ({
       const limit = Math.min(maxFileBytes, remaining);
       const blob = await readResponseLimited(response, limit);
       if (!blob) {
-        if (limit === maxFileBytes) oversizedUrls.add(url);
+        oversizedUrls.set(url, Math.max(limit, oversizedUrls.get(url) || 0));
         skipped += 1;
         continue;
       }
