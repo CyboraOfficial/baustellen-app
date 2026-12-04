@@ -3132,9 +3132,3 @@ details.aufmass-tausch-block {
 .offline-banner strong {
   font-size: var(--ui-font-size-md);
 }
-
-.dark-mode .offline-banner {
-  color: var(--ui-color-fef3c7);
-  background: rgba(217, 119, 6, 0.18);
-  border-color: var(--ui-color-amber-600);
-}

@@ -118,9 +118,50 @@ export const clearOfflineData = async () => {
   }
 };
 
+// Liest eine Antwort höchstens bis `limit` Bytes. Ist sie größer, wird der Download abgebrochen
+// und null zurückgegeben – ohne die ganze Datei zu übertragen.
+export const readResponseLimited = async (response, limit) => {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > 0 && declared > limit) {
+    await response.body?.cancel().catch(() => {});
+    return null;
+  }
+  if (!response.body) {
+    const blob = await response.blob();
+    return blob.size > limit ? null : blob;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Blob(chunks, { type: response.headers.get("content-type") || "" });
+};
+
+// Zu große Dateien merken, damit sie nicht bei jedem Abgleich erneut angefragt werden.
+const oversizedUrls = new Set();
+
+// Abgleiche laufen nacheinander: ein abgebrochener Durchlauf kann nach dem Start eines neuen
+// keine Datei mehr eintragen, die der neue bereits entfernt hat.
+let syncQueue = Promise.resolve();
+
 // Gleicht den Datei-Cache mit den erlaubten Dateien ab:
 // nicht mehr sichtbare Dateien werden entfernt, fehlende nacheinander geladen.
-export const syncOfflineFiles = async ({
+export const syncOfflineFiles = (options) => {
+  const run = () => runOfflineFileSync(options);
+  syncQueue = syncQueue.then(run, run);
+  return syncQueue;
+};
+
+const runOfflineFileSync = async ({
   urls,
   resolveDownloadUrl,
   isCancelled = () => false,
@@ -128,6 +169,7 @@ export const syncOfflineFiles = async ({
   maxFileBytes = OFFLINE_MAX_FILE_BYTES
 }) => {
   if (typeof caches === "undefined") return { cached: 0, skipped: 0, removed: 0 };
+  if (isCancelled()) return { cached: 0, skipped: 0, removed: 0 };
   const wanted = new Set(urls.map(normalizeFileCacheUrl));
   const cache = await caches.open(OFFLINE_FILE_CACHE);
   const existing = await cache.keys();
@@ -152,17 +194,29 @@ export const syncOfflineFiles = async ({
   for (const url of wanted) {
     if (isCancelled()) break;
     if (present.has(url)) continue;
+    const remaining = maxTotalBytes - totalBytes;
+    // Budget ausgeschöpft: keine weiteren Downloads starten.
+    if (remaining <= 0) break;
+    if (oversizedUrls.has(url)) {
+      skipped += 1;
+      continue;
+    }
     try {
       const response = await fetch(await resolveDownloadUrl(url));
       if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
         skipped += 1;
         continue;
       }
-      const blob = await response.blob();
-      if (blob.size > maxFileBytes || totalBytes + blob.size > maxTotalBytes) {
+      const limit = Math.min(maxFileBytes, remaining);
+      const blob = await readResponseLimited(response, limit);
+      if (!blob) {
+        if (limit === maxFileBytes) oversizedUrls.add(url);
         skipped += 1;
         continue;
       }
+      // Rechte können sich während des Downloads geändert haben: dann nichts mehr eintragen.
+      if (isCancelled()) break;
       const headers = new Headers(response.headers);
       headers.set("content-length", String(blob.size));
       await cache.put(url, new Response(blob, { status: 200, headers }));

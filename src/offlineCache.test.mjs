@@ -53,3 +53,25 @@ test("nur sichtbare Dateien landen in der Download-Liste", () => {
     "https://app.example.de/api/files/projects/b/foto.jpg"
   ]);
 });
+
+test("zu große Antworten werden abgebrochen statt vollständig geladen", async () => {
+  const { readResponseLimited } = await import("./offlineCache.mjs");
+  const bytes = new Uint8Array(10);
+
+  const withLength = new Response(bytes, { headers: { "content-length": "10" } });
+  assert.equal(await readResponseLimited(withLength, 5), null);
+
+  let pulled = 0;
+  const stream = new ReadableStream({
+    pull(controller) {
+      pulled += 1;
+      if (pulled > 100) return controller.close();
+      controller.enqueue(new Uint8Array(4));
+    }
+  });
+  assert.equal(await readResponseLimited(new Response(stream), 10), null);
+  assert.ok(pulled < 10, `es wurden ${pulled} Blöcke gelesen`);
+
+  const small = await readResponseLimited(new Response(bytes), 20);
+  assert.equal(small.size, 10);
+});
