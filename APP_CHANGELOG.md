@@ -13,6 +13,9 @@
 - Aufmaß: Der Bereich „Nachkalkulation“ wird nur noch mit dem Recht „Nachkalkulation“ angezeigt und gespeichert.
 - PDF-Vorschau auf pdf.js 4 aktualisiert.
 - Desktop-App: Nach dem Neuladen zeigt das Update-Banner wieder die richtige App-Version statt „1.0.2“.
+- Baustellenübersicht: Das ✕ zum Leeren der Suche sitzt wieder mittig in der Suchleiste.
+- Baustellenübersicht: Nach „← Zurück“ aus den Reitern Aufmaß, Abrechnung oder Dateien wird die Übersicht nicht mehr breit angezeigt.
+- Dateien: In den Einstellungen lässt sich ein eigener Standard-Ordner für Uploads festlegen, der statt „Ohne Ordner“ vorausgewählt ist.
 
 ## 1.6.1
 
