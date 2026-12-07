@@ -1,5 +1,8 @@
 /// <reference path="../pb_data/types.d.ts" />
 routerAdd("POST", "/api/app/release-state", (e) => {
+  if (!e.auth?.getBool("approved")) {
+    throw new ForbiddenError("Das Konto wurde noch nicht freigeschaltet.")
+  }
   const body = e.requestInfo().body
   const version = body.version
   const operation = body.operation

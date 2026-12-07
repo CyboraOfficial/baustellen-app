@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
+import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import MsgReader from "@kenjiuno/msgreader";
 import "./FileViewer.css";
 
@@ -18,7 +18,7 @@ function PdfPages({ data, zoom, onError, onSize }) {
     let task;
     const loadPdf = async () => {
       try {
-        const pdfjsLib = await import("pdfjs-dist/build/pdf");
+        const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.min.mjs");
         if (cancelled) return;
         pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         // isEvalSupported: false schließt CVE-2024-4367 (Skriptausführung über präparierte Schriften).
