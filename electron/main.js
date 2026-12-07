@@ -231,13 +231,6 @@ function createWindow() {
     }
   });
 
-    // In deiner electron/main.js innerhalb oder direkt nach der Fenster-Erstellung:
-  mainWindow.once('ready-to-show', () => {
-    // Holt sich die Version direkt aus der package.json
-    const appVersion = app.getVersion(); 
-    mainWindow.webContents.send('app-version', appVersion);
-  });
-
   const isDev = !app.isPackaged;
 
   if (isDev) {
@@ -279,6 +272,10 @@ app.whenReady().then(async () => {
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
+
+// Version wird bei jedem (Neu-)Laden der Oberfläche abgefragt; ein einmaliges
+// Senden beim Öffnen des Fensters ging nach dem Neuladen verloren (Issue #112).
+ipcMain.handle("app:getVersion", () => app.getVersion());
 
 ipcMain.handle("settings:getDownloadFolder", async () => {
   const config = getConfig();

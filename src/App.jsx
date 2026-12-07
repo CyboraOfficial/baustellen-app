@@ -1609,7 +1609,7 @@ export default function App() {
     // Prüfen, ob wir in der Electron-Exe sind
   const isDesktop = typeof window !== 'undefined' && !!window.electron;
   const [updateStatus, setUpdateStatus] = useState(isDesktop ? 'checking' : 'hidden');
-  const [version, setVersion] = useState('');
+  const [version, setVersion] = useState(__APP_VERSION__);
   const [downloadPercent, setDownloadPercent] = useState(0);
   const osmUrl = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
   const satUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -4411,9 +4411,9 @@ useEffect(() => {
   if (isDesktop) {
     setUpdateStatus('checking');
 
-    window.desktopAPI.onAppVersion((detectedVersion) => {
-      setVersion(detectedVersion);
-    });
+    window.desktopAPI.getAppVersion?.()
+      .then((detectedVersion) => setVersion(detectedVersion || __APP_VERSION__))
+      .catch(() => setVersion(__APP_VERSION__));
 
     const unsubscribeAvailable = window.desktopAPI.onUpdateAvailable(() => {
       setUpdateStatus('available');
@@ -4713,23 +4713,49 @@ const saveAction = async () => {
     const logFitsPocketBaseField =
       new TextEncoder().encode(JSON.stringify(nextLog)).byteLength <= MAX_POCKETBASE_JSON_FIELD_BYTES;
 
-    // Payload strikt auf bekannte Collection-Felder begrenzen.
+    // Payload strikt auf bekannte Collection-Felder begrenzen und nur Felder
+    // senden, die die Rolle bearbeiten darf (der Server prüft das ebenfalls,
+    // pb_hooks/project_field_access.pb.js).
     // Wichtig: Kein leuchten-Feld senden (wurde in der Migration durch aufmass ersetzt).
+    const mayEditAllgemein = canEditTab("Allgemein");
+    const mayEditMasten = canEditTab("Masten");
+    const mayEditAufmass = canEditTab("Aufmaß");
+    const savedAufmass = normalizeAufmass(originalProject.aufmass);
+    const formAufmass = normalizeAufmass(form.aufmass);
+    let aufmassPayload = null;
+    if (mayEditAufmass) {
+      aufmassPayload = formAufmass;
+      if (!can("nachkalkulation")) {
+        aufmassPayload.allgemein.nachkalkulation = savedAufmass.allgemein.nachkalkulation;
+      }
+    } else if (mayEditMasten || mayEditAllgemein) {
+      // Ohne Aufmaß-Recht nur die Werte übernehmen, die Masten (Werktage) und
+      // Allgemein (Proforma-Datum beim Statuswechsel) mitpflegen.
+      aufmassPayload = savedAufmass;
+      if (mayEditMasten) {
+        aufmassPayload.allgemein.tatsaechlicheWerktage = formAufmass.allgemein.tatsaechlicheWerktage;
+      }
+      if (mayEditAllgemein) {
+        aufmassPayload.allgemein.proformaRechnungWeggeschicktAm = formAufmass.allgemein.proformaRechnungWeggeschicktAm;
+      }
+    }
     const payload = {
-      name: form.name || "",
-      address: form.address || "",
-      westnetz: form.westnetz || "",
-      type: form.type || "Konzept",
-      status: form.status || "Offen",
-      statuses: getProjectStatuses(form),
-      pgk: form.pgk || "",
-      notes: form.notes || "",
-      ab_hsw: form.ab_hsw || "",
-      ab_mueller: form.ab_mueller || "",
-      masten: Array.isArray(form.masten) ? form.masten : [],
-      aufmass: normalizeAufmass(form.aufmass),
-      ...(logFitsPocketBaseField ? { log: nextLog } : {}),
-      position: selectedPosition || originalProject?.position || null
+      ...(mayEditAllgemein ? {
+        name: form.name || "",
+        address: form.address || "",
+        westnetz: form.westnetz || "",
+        type: form.type || "Konzept",
+        status: form.status || "Offen",
+        statuses: getProjectStatuses(form),
+        pgk: form.pgk || "",
+        notes: form.notes || "",
+        ab_hsw: form.ab_hsw || "",
+        ab_mueller: form.ab_mueller || "",
+        position: selectedPosition || originalProject?.position || null
+      } : {}),
+      ...(mayEditMasten ? { masten: Array.isArray(form.masten) ? form.masten : [] } : {}),
+      ...(aufmassPayload ? { aufmass: aufmassPayload } : {}),
+      ...(logFitsPocketBaseField ? { log: nextLog } : {})
     };
 
     // API Call
@@ -6447,7 +6473,7 @@ const createProject = async () => {
 
       <div className="update-content">
         <span>
-          {updateStatus === 'checking' && `🔍 App-Version: v${version || '1.0.2'} (Prüfe auf Updates...)`}
+          {updateStatus === 'checking' && `🔍 App-Version: v${version} (Prüfe auf Updates...)`}
           {updateStatus === 'up-to-date' && `✨ App-Version: v${version} (Aktuell)`}
           {updateStatus === 'downloading' && `⏳ Neues Update wird im Hintergrund geladen... (${Math.round(downloadPercent)}%)`}
           {updateStatus === 'ready' && `🎉 Update erfolgreich geladen! Bereit zum Installieren.`}
@@ -8075,6 +8101,7 @@ const createProject = async () => {
       document.getElementById("root")
     )}
 
+    {can("nachkalkulation") && (
     <div className="jsx-style-c5a03beee0" >
       <h4 className="jsx-style-1e17854cb8" >Nachkalkulation</h4>
 
@@ -8160,6 +8187,7 @@ const createProject = async () => {
       </div>
 
     </div>
+    )}
   </div>
 )}
 

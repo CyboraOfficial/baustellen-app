@@ -17,7 +17,7 @@ export default defineConfig({
       injectRegister: false,
       manifest: false,
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,png,svg,ico,json,woff,woff2}'],
+        globPatterns: ['**/*.{js,mjs,css,html,png,svg,ico,json,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024
       },
       devOptions: { enabled: false }

@@ -9,6 +9,12 @@
 - Bauzeitenplan: Der Hinweis „x geplant“ bei Baustellen mit langem Namen wird wieder als kompaktes Etikett angezeigt und nicht mehr in die Höhe gezogen.
 - Aufmaß: Bei Anfahrschäden ist der Schalter „Anfahrtspositionen abrechnen“ wieder da, mit dem LV-1.2.20 und LV-1.2.30 in der Abrechnung ein- oder ausgeblendet werden.
 - Sicherheit: Nutzer, die nur zugewiesene Baustellen sehen, können im Bauzeitenplan auch über den Server nur noch Einträge der eigenen Truppen anlegen, ändern und löschen und nur bereits für sie sichtbare Baustellen einplanen.
+- Sicherheit: Gesperrte Konten verlieren sofort den Zugriff, nicht erst nach Ablauf der Anmeldung.
+- Sicherheit: Bearbeitungsrechte pro Reiter gelten jetzt auch auf dem Server – mit z. B. nur Masten-Rechten lassen sich keine Allgemein-, Aufmaß- oder Dateifelder mehr ändern, und eingeschränkte Nutzer können nur sichtbare Baustellen bearbeiten.
+- Sicherheit: Eingeschränkte Nutzer ohne Truppe sehen keine geplanten Baustellen anderer Truppen mehr.
+- Aufmaß: Der Bereich „Nachkalkulation“ wird nur noch mit dem Recht „Nachkalkulation“ angezeigt und gespeichert.
+- PDF-Vorschau auf pdf.js 4 aktualisiert.
+- Desktop-App: Nach dem Neuladen zeigt das Update-Banner wieder die richtige App-Version statt „1.0.2“.
 
 ## 1.6.1
 

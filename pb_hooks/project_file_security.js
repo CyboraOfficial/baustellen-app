@@ -44,6 +44,20 @@ const userAccess = (app, auth) => {
   return { level, isAdmin }
 }
 
+// Vereinigung aller Rollenrechte des Nutzers wie can() in src/App.jsx:
+// ein Recht gilt, sobald irgendeine zugewiesene Rolle es hat; Admins dürfen alles.
+const userPermissions = (app, auth) => {
+  const roles = []
+  const roleIds = auth.getStringSlice("roles")
+  if (roleIds.length > 0) {
+    for (const role of app.findRecordsByIds("role_permissions", roleIds)) roles.push(role)
+  }
+  const isAdmin = auth.getString("role") === "admin" ||
+    roles.some((role) => role.getString("role") === "admin")
+  const has = (permission) => isAdmin || roles.some((role) => role.getBool(permission))
+  return { isAdmin, has }
+}
+
 // Liefert eine Funktion folderId -> Stufe (0, wenn Ordner unbekannt).
 const folderLevelLookup = (app) => {
   const cache = {}
@@ -69,6 +83,7 @@ module.exports = {
   levelOf,
   folderOf,
   userAccess,
+  userPermissions,
   folderLevelLookup,
   effectiveLevel
 }

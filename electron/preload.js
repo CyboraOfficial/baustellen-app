@@ -27,9 +27,7 @@ contextBridge.exposeInMainWorld("desktopAPI", {
   startDownload: () => ipcRenderer.send('start-download'),
   installUpdate: () => ipcRenderer.send('install-update'),
   
-  onAppVersion: (callback) => {
-    ipcRenderer.on('app-version', (_event, version) => callback(version));
-  },
+  getAppVersion: () => ipcRenderer.invoke("app:getVersion"),
 
   onDownloadProgress: (callback) => {
     const subscription = (_event, progressObj) => callback(progressObj.percent);
