@@ -430,7 +430,6 @@
   display: flex;
   align-items: center;
   overflow: visible;
-  touch-action: none;
 }
 
 #root .jsx-style-f705f671c1 {
@@ -462,7 +461,6 @@
   z-index: 1;
   background: transparent;
   box-shadow: none;
-  touch-action: none;
 }
 
 #root .jsx-style-a03ee88638 {

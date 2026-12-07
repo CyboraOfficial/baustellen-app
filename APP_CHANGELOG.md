@@ -3,6 +3,7 @@
 ## Unveröffentlicht
 
 - Bauzeitenplan: Einplanungen lassen sich an beiden Seiten über die ganze Balkenhöhe verlängern und verkürzen (links der Start, rechts das Ende), auch per Touch.
+- Bauzeitenplan (nur Ansicht): Ziehgriffe und Löschen-✕ werden nicht mehr angezeigt, und auf Touchgeräten lässt sich auch über Balken scrollen.
 - Bauzeitenplan: Der Hinweis „x geplant“ bei Baustellen mit langem Namen wird wieder als kompaktes Etikett angezeigt und nicht mehr in die Höhe gezogen.
 - Aufmaß: Bei Anfahrschäden ist der Schalter „Anfahrtspositionen abrechnen“ wieder da, mit dem LV-1.2.20 und LV-1.2.30 in der Abrechnung ein- oder ausgeblendet werden.
 

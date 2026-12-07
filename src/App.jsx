@@ -1490,9 +1490,9 @@ function BauzeitenplanModal({
                     <div
                       key={crew.id}
                       data-bzp-crew-id={crew.id}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => handleDrop(e, crew.id)}
-                      onPointerDown={(e) => beginRowSelection(e, crew.id)}
+                      onDragOver={readOnly ? undefined : (e) => e.preventDefault()}
+                      onDrop={readOnly ? undefined : (e) => handleDrop(e, crew.id)}
+                      onPointerDown={readOnly ? undefined : (e) => beginRowSelection(e, crew.id)}
                       className="jsx-style-1262d880cf" style={{ height: crewRowLayouts.get(crew.id).height }}
                     >
                       {days.map((day, i) => (
@@ -1508,6 +1508,7 @@ function BauzeitenplanModal({
                           const barColor = entry.color || '#0284c7';
                           const hasProject = !!entry.expand?.project?.id;
                           const handleWidth = Math.max(4, Math.min(BZP_HANDLE_WIDTH, Math.floor(width / 3)));
+                          const entryCursor = hasProject ? 'pointer' : (readOnly ? 'default' : 'grab');
                           return (
                             <div
                               key={entry.id}
@@ -1517,17 +1518,19 @@ function BauzeitenplanModal({
                               <div
                                 className="jsx-style-54af66fb40" style={{ width, height: BZP_ENTRY_HEIGHT, background: barColor }}
                               />
+                              {!readOnly && (
+                                <div
+                                  onPointerDown={(e) => beginEntryDrag(e, entry, 'resize-left')}
+                                  className="jsx-style-549396a876" style={{ width: handleWidth }}
+                                />
+                              )}
                               <div
-                                onPointerDown={(e) => beginEntryDrag(e, entry, 'resize-left')}
-                                className="jsx-style-549396a876" style={{ width: handleWidth }}
-                              />
-                              <div
-                                onPointerDown={(e) => beginEntryDrag(e, entry, 'move')}
+                                onPointerDown={readOnly ? undefined : (e) => beginEntryDrag(e, entry, 'move')}
                                 onClick={() => {
                                   if (!dragMovedRef.current && hasProject) onOpenProject(entry.expand.project.id);
                                 }}
                                 title={hasProject ? `${label} (klicken zum Öffnen)` : label}
-                                className="jsx-style-3be5850369" style={{ left: handleWidth, right: handleWidth, cursor: hasProject ? 'pointer' : 'grab' }}
+                                className={`jsx-style-3be5850369${readOnly ? '' : ' bzp-entry-drag'}`} style={{ left: readOnly ? 0 : handleWidth, right: readOnly ? 0 : handleWidth, cursor: entryCursor }}
                               >
                                 {viewMode !== "week" && (
                                   <span className="jsx-style-f705f671c1" >{label}</span>
@@ -1535,26 +1538,30 @@ function BauzeitenplanModal({
                               </div>
                               {showCaption && (
                                 <span
-                                  onPointerDown={(e) => beginEntryDrag(e, entry, 'move')}
+                                  onPointerDown={readOnly ? undefined : (e) => beginEntryDrag(e, entry, 'move')}
                                   onClick={() => {
                                     if (!dragMovedRef.current && hasProject) onOpenProject(entry.expand.project.id);
                                   }}
                                   title={hasProject ? `${label} (klicken zum Öffnen)` : label}
-                                  className="jsx-style-78bade7248" style={{ top: BZP_ENTRY_HEIGHT, width: displayWidth, minHeight: captionHeight, cursor: hasProject ? 'pointer' : 'grab' }}
+                                  className={`jsx-style-78bade7248${readOnly ? '' : ' bzp-entry-drag'}`} style={{ top: BZP_ENTRY_HEIGHT, width: displayWidth, minHeight: captionHeight, cursor: entryCursor }}
                                 >{label}</span>
                               )}
-                              <button
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => { e.stopPropagation(); onDeleteEntry(entry.id); }}
-                                title="Einplanung entfernen"
-                                className="jsx-style-a03ee88638" style={{ left: Math.max(BZP_HANDLE_WIDTH, width - BZP_HANDLE_WIDTH - 16), bottom: showCaption ? 'auto' : 0, height: showCaption ? BZP_ENTRY_HEIGHT : undefined }}
-                              >
-                                ✕
-                              </button>
-                              <div
-                                onPointerDown={(e) => beginEntryDrag(e, entry, 'resize-right')}
-                                className="jsx-style-bad3609447" style={{ left: Math.max(0, width - handleWidth), width: handleWidth }}
-                              />
+                              {!readOnly && (
+                                <button
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => { e.stopPropagation(); onDeleteEntry(entry.id); }}
+                                  title="Einplanung entfernen"
+                                  className="jsx-style-a03ee88638" style={{ left: Math.max(BZP_HANDLE_WIDTH, width - BZP_HANDLE_WIDTH - 16), bottom: showCaption ? 'auto' : 0, height: showCaption ? BZP_ENTRY_HEIGHT : undefined }}
+                                >
+                                  ✕
+                                </button>
+                              )}
+                              {!readOnly && (
+                                <div
+                                  onPointerDown={(e) => beginEntryDrag(e, entry, 'resize-right')}
+                                  className="jsx-style-bad3609447" style={{ left: Math.max(0, width - handleWidth), width: handleWidth }}
+                                />
+                              )}
                             </div>
                           );
                         })}

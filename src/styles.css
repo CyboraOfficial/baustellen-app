@@ -3197,3 +3197,8 @@ details.aufmass-tausch-block {
 .offline-banner strong {
   font-size: var(--ui-font-size-md);
 }
+
+/* Bauzeitenplan: ziehbare Einplanungen sollen auf Touch nicht vom Scrollen abgebrochen werden. */
+.bzp-entry-drag {
+  touch-action: none;
+}
