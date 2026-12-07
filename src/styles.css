@@ -2360,6 +2360,71 @@ textarea.aufmass-autogrow {
   text-align: center;
 }
 
+.ans-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ans-toggle-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.ans-toggle-track {
+  width: 44px;
+  height: 24px;
+  box-sizing: border-box;
+  background: var(--ui-color-slate-800);
+  border: 1px solid var(--ui-color-slate-600);
+  border-radius: 999px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.ans-toggle-thumb {
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.ans-toggle-label {
+  font-size: var(--ui-font-size-sm);
+  font-weight: 600;
+  color: var(--ui-color-slate-300);
+}
+
+.ans-toggle:hover .ans-toggle-track {
+  border-color: var(--ui-color-sky-400);
+}
+
+.ans-toggle-input:checked + .ans-toggle-track {
+  background: var(--ui-color-sky-500);
+  border-color: var(--ui-color-sky-400);
+}
+
+.ans-toggle-input:checked + .ans-toggle-track .ans-toggle-thumb {
+  transform: translateX(18px);
+}
+
+.ans-toggle-input:focus-visible + .ans-toggle-track {
+  outline: 2px solid var(--ui-color-sky-300);
+  outline-offset: 2px;
+}
+
 .aufmass-date-field {
   display: flex;
   align-items: center;
@@ -3131,4 +3196,9 @@ details.aufmass-tausch-block {
 
 .offline-banner strong {
   font-size: var(--ui-font-size-md);
+}
+
+/* Bauzeitenplan: ziehbare Einplanungen sollen auf Touch nicht vom Scrollen abgebrochen werden. */
+.bzp-entry-drag {
+  touch-action: none;
 }
