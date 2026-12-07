@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.6.3
+
 ## 1.6.2
 
 - Bauzeitenplan: Einplanungen lassen sich an beiden Seiten über die ganze Balkenhöhe verlängern und verkürzen (links der Start, rechts das Ende), auch per Touch.
