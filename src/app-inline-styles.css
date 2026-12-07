@@ -122,6 +122,9 @@
   border-radius: 999px;
   padding: 1px 7px;
   white-space: nowrap;
+  align-self: flex-start;
+  flex-shrink: 0;
+  line-height: 1.5;
 }
 
 #root .jsx-style-fba9fd3e71 {
