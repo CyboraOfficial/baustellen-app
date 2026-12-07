@@ -1609,7 +1609,7 @@ export default function App() {
     // Prüfen, ob wir in der Electron-Exe sind
   const isDesktop = typeof window !== 'undefined' && !!window.electron;
   const [updateStatus, setUpdateStatus] = useState(isDesktop ? 'checking' : 'hidden');
-  const [version, setVersion] = useState('');
+  const [version, setVersion] = useState(__APP_VERSION__);
   const [downloadPercent, setDownloadPercent] = useState(0);
   const osmUrl = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
   const satUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -4411,9 +4411,9 @@ useEffect(() => {
   if (isDesktop) {
     setUpdateStatus('checking');
 
-    window.desktopAPI.onAppVersion((detectedVersion) => {
-      setVersion(detectedVersion);
-    });
+    window.desktopAPI.getAppVersion?.()
+      .then((detectedVersion) => setVersion(detectedVersion || __APP_VERSION__))
+      .catch(() => setVersion(__APP_VERSION__));
 
     const unsubscribeAvailable = window.desktopAPI.onUpdateAvailable(() => {
       setUpdateStatus('available');
@@ -6473,7 +6473,7 @@ const createProject = async () => {
 
       <div className="update-content">
         <span>
-          {updateStatus === 'checking' && `🔍 App-Version: v${version || '1.0.2'} (Prüfe auf Updates...)`}
+          {updateStatus === 'checking' && `🔍 App-Version: v${version} (Prüfe auf Updates...)`}
           {updateStatus === 'up-to-date' && `✨ App-Version: v${version} (Aktuell)`}
           {updateStatus === 'downloading' && `⏳ Neues Update wird im Hintergrund geladen... (${Math.round(downloadPercent)}%)`}
           {updateStatus === 'ready' && `🎉 Update erfolgreich geladen! Bereit zum Installieren.`}

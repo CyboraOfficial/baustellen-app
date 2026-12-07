@@ -12,6 +12,7 @@
 - Sicherheit: Eingeschränkte Nutzer ohne Truppe sehen keine geplanten Baustellen anderer Truppen mehr.
 - Aufmaß: Der Bereich „Nachkalkulation“ wird nur noch mit dem Recht „Nachkalkulation“ angezeigt und gespeichert.
 - PDF-Vorschau auf pdf.js 4 aktualisiert.
+- Desktop-App: Nach dem Neuladen zeigt das Update-Banner wieder die richtige App-Version statt „1.0.2“.
 
 ## 1.6.1
 
