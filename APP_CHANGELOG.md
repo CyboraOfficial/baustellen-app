@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Aufmaß: Bei Anfahrschäden ist der Schalter wieder da, mit dem LV-1.2.20 und LV-1.2.30 in der Abrechnung ein- oder ausgeblendet werden.
 - Sicherheit: PDF-Vorschau gegen präparierte PDF-Dateien abgesichert; „Im Browser öffnen“ zeigt HTML-, SVG- und ähnliche Dateien nur noch als Text an.
 - Sicherheit (Desktop-App): ungenutzte Datei- und Systemfunktionen entfernt, fremde Seiten und Fenster werden nicht mehr in der App geöffnet.
 - In den Einstellungen lässt sich festlegen, wie viel Speicher die Handy-App (PWA) offline für Dateien nutzen darf (in MB, 0 = keine Dateien). Darunter steht, wie viel belegt ist und welcher Baustellen-Stand offline gespeichert ist.

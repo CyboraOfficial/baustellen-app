@@ -7311,6 +7311,21 @@ const createProject = async () => {
         />
       </div>
 
+      {normalizeProjectType(form.type) === "anfahrschaden" && (
+        <label className="ans-toggle" title="LV-1.2.20 und LV-1.2.30 in der Abrechnung ein- oder ausblenden">
+          <input
+            type="checkbox"
+            className="ans-toggle-input"
+            checked={showAnfahrschadenPositionen}
+            onChange={(e) => setShowAnfahrschadenPositionen(e.target.checked)}
+          />
+          <span className="ans-toggle-track" aria-hidden="true">
+            <span className="ans-toggle-thumb" />
+          </span>
+          <span className="ans-toggle-label">LV-1.2.20 &amp; LV-1.2.30 abrechnen</span>
+        </label>
+      )}
+
       <div className="aufmass-date-field">
         <span className="aufmass-section-title">Einmessung weggeschickt:</span>
         <div className="aufmass-date-controls">
