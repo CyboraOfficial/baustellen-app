@@ -1653,6 +1653,7 @@ export default function App() {
   const [newFileFolderName, setNewFileFolderName] = useState("");
   const [newFileFolderLevel, setNewFileFolderLevel] = useState(1);
   const [fileUploadFolderId, setFileUploadFolderId] = useState("");
+  const [defaultFileFolderId, setDefaultFileFolderId] = useState("");
   const [downloadFolder, setDownloadFolder] = useState("");
   const [downloadFolderLoading, setDownloadFolderLoading] = useState(false);
   const [downloadFolderError, setDownloadFolderError] = useState("");
@@ -2160,11 +2161,51 @@ const getUserVisibleProjectFiles = (project) =>
     return !folder || Number(folder.securityLevel) <= effectiveSecurityLevel;
   });
 
+// Standard-Ordner für Uploads: pro Nutzer lokal gespeichert und nur gültig,
+// solange der Ordner für die eigene Sicherheitsstufe sichtbar ist.
+const getDefaultFileFolderStorageKey = (userId) => `baustellen_default_file_folder_${userId}`;
+const effectiveDefaultFileFolderId = visibleFileFolders.some((folder) => folder.id === defaultFileFolderId)
+  ? defaultFileFolderId
+  : "";
+
 useEffect(() => {
-  if (!visibleFileFolders.some((folder) => folder.id === fileUploadFolderId)) {
-    setFileUploadFolderId("");
+  let stored = "";
+  if (user?.id) {
+    try {
+      stored = localStorage.getItem(getDefaultFileFolderStorageKey(user.id)) || "";
+    } catch {
+      stored = "";
+    }
   }
-}, [effectiveSecurityLevel, fileFolders, fileUploadFolderId]);
+  setDefaultFileFolderId(stored);
+}, [user?.id]);
+
+const saveDefaultFileFolder = (folderId) => {
+  if (!user?.id) return;
+  const nextId = visibleFileFolders.some((folder) => folder.id === folderId) ? folderId : "";
+  setDefaultFileFolderId(nextId);
+  try {
+    if (nextId) localStorage.setItem(getDefaultFileFolderStorageKey(user.id), nextId);
+    else localStorage.removeItem(getDefaultFileFolderStorageKey(user.id));
+    setToast("Standard-Ordner gespeichert.");
+    scheduleToastDismiss(2000);
+  } catch (error) {
+    console.error("Standard-Ordner konnte nicht gespeichert werden:", error);
+    setToast("❌ Standard-Ordner konnte nicht gespeichert werden.");
+    scheduleToastDismiss(3000);
+  }
+};
+
+// Neuer bzw. gerade geladener Standard-Ordner wird als Upload-Ordner vorausgewählt.
+useEffect(() => {
+  setFileUploadFolderId(effectiveDefaultFileFolderId);
+}, [effectiveDefaultFileFolderId]);
+
+useEffect(() => {
+  if (fileUploadFolderId && !visibleFileFolders.some((folder) => folder.id === fileUploadFolderId)) {
+    setFileUploadFolderId(effectiveDefaultFileFolderId);
+  }
+}, [effectiveSecurityLevel, fileFolders, fileUploadFolderId, effectiveDefaultFileFolderId]);
 
 useEffect(() => {
   const configured = Number(user?.defaultFileSecurityLevel);
@@ -4330,6 +4371,7 @@ const openProject = (p) => {
   setSelectedProject(p);
   setShowAnfahrschadenPositionen(true);
   setSelectedPosition(parsedPosition);
+  setFileUploadFolderId(effectiveDefaultFileFolderId);
 
   // 🔥 WICHTIG: originalProject und form MÜSSEN exakt dasselbe aufbereitete Objekt bekommen!
   setOriginalProject(vollständigVorbereitetesProjekt);
@@ -4815,6 +4857,9 @@ const saveAction = async () => {
     // WICHTIG: Hier muss das Projekt auf null gesetzt werden,
     // damit deine Layout-Logik weiß, dass wir nicht mehr im Projekt-Detail sind.
     setSelectedProject(null);
+    // Ref sofort leeren: Ein verspätetes Realtime-Event der eigenen Speicherung
+    // darf das Projekt sonst wieder auswählen (Übersicht bliebe breit).
+    selectedProjectRef.current = null;
   };
 
 const deleteProject = async (id) => {
@@ -6315,7 +6360,7 @@ const createProject = async () => {
   };
 
   // Prüfe: Ist der Tab korrekt UND sind wir in der Detailansicht (Projekt offen)?
-  const isWideLayout = (activeTab === "Aufmaß" || activeTab === "Abrechnung" || activeTab === "Dateien") && !!selectedProject;
+  const isWideLayout = mode === "detail" && (activeTab === "Aufmaß" || activeTab === "Abrechnung" || activeTab === "Dateien") && !!selectedProject;
   const aufmassMastLinks = activeTab === "Aufmaß"
     ? matchAufmassMasten(form.aufmass?.masten || [], form.masten || [])
     : [];
@@ -6662,6 +6707,7 @@ const createProject = async () => {
             setShowAnfahrschadenPositionen(true);
             setMode("create");
             setForm(emptyForm);
+            setFileUploadFolderId(effectiveDefaultFileFolderId);
             setSelectedPosition(null);
             setSelectedProject(null);
             setActiveTab("Allgemein");
@@ -9625,6 +9671,24 @@ const createProject = async () => {
                         >
                           {allowedFileSecurityLevels.map((level) => (
                             <option key={level} value={level}>Stufe {level}</option>
+                          ))}
+                        </select>
+                      )
+                    },
+                    {
+                      key: 'file-folder',
+                      label: 'Standard-Ordner für Uploads',
+                      control: (
+                        <select
+                          value={effectiveDefaultFileFolderId}
+                          onChange={(event) => saveDefaultFileFolder(event.target.value)}
+                          aria-label="Standard-Ordner für Uploads"
+                          data-tooltip="Dieser Ordner ist beim Hochladen neuer Dateien vorausgewählt."
+                          className="mast-input-base jsx-style-0d6637f74a"
+                        >
+                          <option value="">Ohne Ordner</option>
+                          {visibleFileFolders.map((folder) => (
+                            <option key={folder.id} value={folder.id}>{folder.name}</option>
                           ))}
                         </select>
                       )

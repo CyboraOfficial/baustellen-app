@@ -1555,14 +1555,26 @@ hr {
   top: 50%;
   right: var(--project-overview-space);
   z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--ui-color-gray-500);
   font-size: var(--ui-font-size-xl);
   line-height: 1;
   cursor: pointer;
   transform: translateY(-50%);
+}
+
+.project-search-clear:hover {
+  background: transparent;
+  color: var(--ui-color-gray-700);
 }
 
 .project-search-clear:focus-visible {
