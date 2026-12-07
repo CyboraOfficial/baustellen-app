@@ -416,6 +416,8 @@
   top: 0;
   bottom: 0;
   cursor: ew-resize;
+  z-index: 3;
+  touch-action: none;
 }
 
 #root .jsx-style-3be5850369 {
@@ -425,6 +427,7 @@
   display: flex;
   align-items: center;
   overflow: visible;
+  touch-action: none;
 }
 
 #root .jsx-style-f705f671c1 {
@@ -456,6 +459,7 @@
   z-index: 1;
   background: transparent;
   box-shadow: none;
+  touch-action: none;
 }
 
 #root .jsx-style-a03ee88638 {
@@ -471,13 +475,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2;
+  z-index: 4;
 }
 
 #root .jsx-style-bad3609447 {
   position: absolute;
   top: 0;
+  bottom: 0;
   cursor: ew-resize;
+  z-index: 3;
+  touch-action: none;
 }
 
 #root .jsx-style-9b6964673b {

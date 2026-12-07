@@ -1168,6 +1168,7 @@ function BauzeitenplanModal({
     const onUp = (upEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
       setLivePreview(null);
       const { newStart, newEnd } = computeRange(upEvent.clientX);
       const crewId = getCrewAtPoint(upEvent.clientX, upEvent.clientY);
@@ -1176,8 +1177,16 @@ function BauzeitenplanModal({
       }
     };
 
+    const onCancel = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      setLivePreview(null);
+    };
+
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
   };
 
   // Freitext-Eintrag durch Aufziehen eines Zeitraums auf einer leeren Truppen-Zeile anlegen.
@@ -1498,6 +1507,7 @@ function BauzeitenplanModal({
                           const { entry, isPreview, label, left, width, displayWidth, showCaption, captionHeight, top } = item;
                           const barColor = entry.color || '#0284c7';
                           const hasProject = !!entry.expand?.project?.id;
+                          const handleWidth = Math.max(4, Math.min(BZP_HANDLE_WIDTH, Math.floor(width / 3)));
                           return (
                             <div
                               key={entry.id}
@@ -1509,7 +1519,7 @@ function BauzeitenplanModal({
                               />
                               <div
                                 onPointerDown={(e) => beginEntryDrag(e, entry, 'resize-left')}
-                                className="jsx-style-549396a876" style={{ width: BZP_HANDLE_WIDTH }}
+                                className="jsx-style-549396a876" style={{ width: handleWidth }}
                               />
                               <div
                                 onPointerDown={(e) => beginEntryDrag(e, entry, 'move')}
@@ -1517,7 +1527,7 @@ function BauzeitenplanModal({
                                   if (!dragMovedRef.current && hasProject) onOpenProject(entry.expand.project.id);
                                 }}
                                 title={hasProject ? `${label} (klicken zum Öffnen)` : label}
-                                className="jsx-style-3be5850369" style={{ left: BZP_HANDLE_WIDTH, right: BZP_HANDLE_WIDTH, cursor: hasProject ? 'pointer' : 'grab' }}
+                                className="jsx-style-3be5850369" style={{ left: handleWidth, right: handleWidth, cursor: hasProject ? 'pointer' : 'grab' }}
                               >
                                 {viewMode !== "week" && (
                                   <span className="jsx-style-f705f671c1" >{label}</span>
@@ -1543,7 +1553,7 @@ function BauzeitenplanModal({
                               </button>
                               <div
                                 onPointerDown={(e) => beginEntryDrag(e, entry, 'resize-right')}
-                                className="jsx-style-bad3609447" style={{ left: Math.max(0, width - BZP_HANDLE_WIDTH), bottom: showCaption ? 'auto' : 0, height: showCaption ? BZP_ENTRY_HEIGHT : undefined, width: BZP_HANDLE_WIDTH }}
+                                className="jsx-style-bad3609447" style={{ left: Math.max(0, width - handleWidth), width: handleWidth }}
                               />
                             </div>
                           );
@@ -7322,7 +7332,7 @@ const createProject = async () => {
           <span className="ans-toggle-track" aria-hidden="true">
             <span className="ans-toggle-thumb" />
           </span>
-          <span className="ans-toggle-label">LV-1.2.20 &amp; LV-1.2.30 abrechnen</span>
+          <span className="ans-toggle-label">Anfahrtspositionen abrechnen</span>
         </label>
       )}
 
