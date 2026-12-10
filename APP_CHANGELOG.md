@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.6.6
+
 - Protokoll: Zeigt jetzt genau, was geändert wurde (z. B. „Mast 3 · Aktion: Montage ➔ Tausch“). Änderungen eines Nutzers innerhalb kurzer Zeit werden zu einem Eintrag zusammengefasst, Details lassen sich aufklappen. Werte werden vollständig und ungekürzt gespeichert. Bestehende Protokolle werden dabei automatisch zusammengefasst, ohne Vorgänge zu löschen. Das Protokoll darf jetzt bis zu 20 MB groß werden statt 1 MB.
 - Protokoll: Einträge können nachträglich nicht mehr gelöscht oder verändert werden; Name und Uhrzeit setzt der Server. Arbeiten mehrere Personen gleichzeitig an einer Baustelle, geht kein Eintrag mehr verloren. Neue Baustellen beginnen mit dem Eintrag „Baustelle angelegt“.
 - Protokoll: Der .txt-Export funktioniert wieder. In der Desktop-App wird die Datei im eingestellten Standard-Downloadordner gespeichert, und der Speicherort wird angezeigt.
