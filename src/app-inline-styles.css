@@ -1599,49 +1599,91 @@
   margin-top: 20px;
 }
 
-#root .jsx-style-5b3948334b {
-  border-bottom: 1px solid var(--ui-color-eeeeee);
-  padding: 10px 0;
-  margin-bottom: 5px;
+#root .project-log-entry {
+  border-bottom: 1px solid var(--ui-color-gray-200);
 }
 
-#root .jsx-style-598972e07c {
+#root .project-log-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 4px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+
+#root .project-log-summary::-webkit-details-marker {
+  display: none;
+}
+
+#root .project-log-summary:hover {
+  background-color: var(--ui-color-slate-100);
+}
+
+#root .project-log-summary:focus-visible {
+  outline: 2px solid var(--ui-color-sky-600);
+  outline-offset: 1px;
+}
+
+#root .project-log-meta {
   display: flex;
   justify-content: space-between;
-  font-size: var(--ui-font-size-sm);
-  color: var(--ui-color-888888);
-  margin-bottom: 4px;
+  gap: 8px;
+  font-size: var(--ui-font-size-xs);
+  color: var(--ui-color-gray-500);
 }
 
-#root .jsx-style-5d90117e2b {
+#root .project-log-user {
   font-weight: bold;
   color: var(--ui-color-3498db);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-#root .jsx-style-5efab93524 {
-  font-size: var(--ui-font-size-md);
-  color: var(--ui-color-333333);
+#root .project-log-title {
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-color-gray-800);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+#root .project-log-title::before {
+  content: "▸ ";
+  color: var(--ui-color-gray-400);
+}
+
+#root .project-log-entry[open] .project-log-title::before {
+  content: "▾ ";
+}
+
+#root .project-log-changes {
+  margin: 0 0 6px;
+  padding: 0 4px 0 18px;
+  font-size: var(--ui-font-size-sm);
+  color: var(--ui-color-gray-700);
   line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-#root .jsx-style-dd79b6b884 {
-  font-size: var(--ui-font-size-md);
-  margin-top: 2px;
+#root .project-log-field {
+  color: var(--ui-color-gray-600);
 }
 
-#root .jsx-style-1b761bff55 {
-  color: var(--ui-color-555555);
-}
-
-#root .jsx-style-baddd47286 {
+#root .project-log-old {
   color: var(--ui-color-e74c3c);
   text-decoration: line-through;
-  margin: 0 5px;
 }
 
-#root .jsx-style-7dab2c78ff {
+#root .project-log-new {
   color: var(--ui-color-27ae60);
-  margin-left: 5px;
+}
+
+#root .project-log-more {
+  color: var(--ui-color-gray-500);
+  font-style: italic;
 }
 
 #root .jsx-style-fb82bbb003 {
