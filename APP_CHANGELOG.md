@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.6.5
+
 - Suche: ESC schließt eine über die Suche geöffnete Baustelle zuerst und behält den Suchbegriff; erst das nächste ESC leert die Suche.
 - ESC schließt jetzt auch Einstellungen, Bauzeitenplan, Benachrichtigungen und die Popups der Nachkalkulation. Offene Unterfenster und Dropdowns werden dabei zuerst geschlossen.
 - Aufmaß: „Kabel verlegen Mast“ wird nur noch automatisch vorbelegt, wenn auch Kabel im Graben verlegt wird.
