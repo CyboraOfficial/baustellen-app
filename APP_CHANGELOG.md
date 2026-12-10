@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+- Protokoll: Zeigt jetzt genau, was geändert wurde (z. B. „Mast 3 · Aktion: Montage ➔ Tausch“). Änderungen eines Nutzers innerhalb kurzer Zeit werden zu einem Eintrag zusammengefasst, Details lassen sich aufklappen. Werte werden vollständig und ungekürzt gespeichert. Bestehende Protokolle werden dabei automatisch zusammengefasst, ohne Vorgänge zu löschen. Das Protokoll darf jetzt bis zu 20 MB groß werden statt 1 MB.
+- Protokoll: Der .txt-Export funktioniert wieder. In der Desktop-App wird die Datei im eingestellten Standard-Downloadordner gespeichert, und der Speicherort wird angezeigt.
+
 ## 1.6.5
 
 - Suche: ESC schließt eine über die Suche geöffnete Baustelle zuerst und behält den Suchbegriff; erst das nächste ESC leert die Suche.

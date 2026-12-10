@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useLayoutEffect, useState, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
 import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Rectangle, useMapEvents, ZoomControl } from "react-leaflet";
@@ -23,6 +23,7 @@ import {
   resolveMonthlyReportingDate
 } from './nachkalkulationMonatlich.mjs';
 import { countMastActions } from './mastAktionStatistik.mjs';
+import { appendLogEntry, compactLog, createLogEntry, diffAufmass, diffMasten, diffProjectFields, formatLogChange, formatLogMore, formatLogTime, PROJECT_FIELD_LABELS, summarizeLogEntry } from './projectLog.mjs';
 import { MastZielButton, MastZielAuswertung } from './MastZielPanel';
 import { MUELLER_UNASSIGNED_POSITIONS, orderMuellerBillingCategories } from './abrechnungMueller.mjs';
 import { HSW_UNASSIGNED_POSITIONS, orderHswBillingCategories } from './abrechnungHsw.mjs';
@@ -502,7 +503,8 @@ const DEFAULT_AUFMASS = {
   masten: []
 };
 
-const MAX_POCKETBASE_JSON_FIELD_BYTES = 1024 * 1024;
+// Entspricht maxSize der JSON-Felder in pb_migrations/1793700200_raise_projects_limits.js.
+const MAX_POCKETBASE_JSON_FIELD_BYTES = 20 * 1024 * 1024;
 
 const MIN_HOURLY_RATE = 56;
 const NORMAL_HOURLY_RATE = 59;
@@ -2814,30 +2816,33 @@ const getProjectFileIconType = (fileName) => {
   return "generic";
 };
 
+// Speichert Daten als Datei: in der Desktop-App direkt im Standard-Downloadordner,
+// im Browser als normaler Download.
+const saveDownloadedData = async (fileName, data, contentType) => {
+  if (window.desktopAPI?.saveProjectFile) {
+    const result = await window.desktopAPI.saveProjectFile({ fileName, data });
+    if (!result?.success) throw new Error(result?.error || "Datei konnte nicht gespeichert werden.");
+    setToast(`Datei gespeichert: ${result.path}`);
+    return;
+  }
+  const objectUrl = URL.createObjectURL(new Blob([data], { type: contentType || "application/octet-stream" }));
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  setToast("Download gestartet");
+};
+
 const downloadProjectFile = async (project, fileName) => {
   try {
     const url = await getProjectFileUrl(project, fileName);
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Download fehlgeschlagen (HTTP ${response.status}).`);
     const data = await response.arrayBuffer();
-
-    if (window.desktopAPI?.saveProjectFile) {
-      const result = await window.desktopAPI.saveProjectFile({ fileName, data });
-      if (!result?.success) throw new Error(result?.error || "Datei konnte nicht gespeichert werden.");
-      setToast(`Datei gespeichert: ${result.path}`);
-    } else {
-      const objectUrl = URL.createObjectURL(new Blob([data], {
-        type: response.headers.get("content-type") || "application/octet-stream"
-      }));
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-      setToast("Download gestartet");
-    }
+    await saveDownloadedData(fileName, data, response.headers.get("content-type"));
   } catch (error) {
     console.error("Datei konnte nicht heruntergeladen werden:", error);
     setToast(`❌ ${error.message || "Datei konnte nicht heruntergeladen werden"}`);
@@ -3140,18 +3145,6 @@ const handleLogout = () => {
   closeAppWindows();
   setUser(null);
   setMode("list");
-};
-
-const createLogEntry = (message) => {
-  return {
-    date: new Date().toLocaleString('de-DE', {
-      day: '2-digit', month: '2-digit', year: 'numeric',
-      hour: '2-digit', minute: '2-digit'
-    }),
-    // Holt den User aus dem AuthStore (E-Mail oder 'Unbekannt')
-    user: pb.authStore.model?.email || "Unbekannter User",
-    action: message
-  };
 };
 
   useEffect(() => {
@@ -4396,44 +4389,38 @@ const openProject = (p) => {
   searchResults && setSearchResults([]); // Sicherstellen, dass es existiert
 };
 
-  const exportLog = () => {
-  if (!form.log || form.log.length === 0) {
+  const displayLog = useMemo(() => compactLog(form.log).slice().reverse(), [form.log]);
+
+  const exportLog = async () => {
+  if (displayLog.length === 0) {
     showAppMessage("Kein Protokoll vorhanden");
     return;
   }
 
-  // Header für die Textdatei
-  let text = `====================================================\n`;
-  text += `ÄNDERUNGSPROTOKOLL - ${form.name.toUpperCase()}\n`;
-  text += `Exportiert am: ${new Date().toLocaleString('de-DE')}\n`;
-  text += `====================================================\n\n`;
+  let text = `ÄNDERUNGSPROTOKOLL - ${String(form.name || "").toUpperCase()}\n`;
+  text += `Exportiert am: ${new Date().toLocaleString('de-DE')}\n\n`;
 
-  // Einträge durchlaufen (Neueste zuerst)
-  const sortedLog = [...form.log].reverse();
-
-  sortedLog.forEach((entry) => {
-    text += `Datum:  ${entry.date}\n`;
-    text += `Nutzer: ${entry.user || "Unbekannt"}\n`;
-    text += `Aktion: ${entry.action}\n`;
-
-    // Falls du doch noch das alte "changes" Array in manchen Einträgen hast:
-    if (entry.changes && Array.isArray(entry.changes)) {
-      entry.changes.forEach((c) => {
-        text += `        - ${c.field}: ${c.old} → ${c.new}\n`;
-      });
-    }
-
-    text += `----------------------------------------------------\n`;
+  // Neueste zuerst, eine Zeile je Änderung
+  displayLog.forEach((entry) => {
+    text += `${formatLogTime(entry)} | ${entry.u || "Unbekannt"}\n`;
+    entry.c.forEach((change) => {
+      text += `  - ${formatLogChange(change).replace(/\r?\n/g, "\n      ")}\n`;
+    });
+    if (entry.m) text += `  - ${formatLogMore(entry)}\n`;
+    text += `\n`;
   });
 
-  // Download-Logik (bleibt im Kern gleich)
-  const blob = new Blob([text], { type: "text/plain;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `Protokoll_${form.name.replace(/[/\\?%*:|"<>]/g, '-')}.txt`; // Dateiname sicher machen
-  a.click();
-  URL.revokeObjectURL(url);
+  // Dateiname ohne in Windows verbotene Zeichen
+  const fileName = `Protokoll_${String(form.name || "Baustelle").replace(/[/\\?%*:|"<>\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '') || "Baustelle"}.txt`;
+  try {
+    // BOM, damit Windows-Editoren Umlaute richtig anzeigen
+    const data = new TextEncoder().encode(`\uFEFF${text}`);
+    await saveDownloadedData(fileName, data, "text/plain;charset=utf-8");
+  } catch (error) {
+    console.error("Protokoll konnte nicht exportiert werden:", error);
+    setToast(`❌ ${error.message || "Protokoll konnte nicht exportiert werden"}`);
+  }
+  scheduleToastDismiss(3500);
 };
 
 const [rememberMe, setRememberMe] = useState(false);
@@ -4721,60 +4708,6 @@ const saveAction = async () => {
 
   try {
     const currentUser = pb.authStore.model?.email || "Unbekannter User";
-    const now = new Date().toLocaleString('de-DE');
-    const newLogEntries = [];
-
-    // Vergleich der Basis-Felder
-    const fields = [
-      { id: 'name', label: 'Name' }, { id: 'address', label: 'Adresse' },
-      { id: 'westnetz', label: 'Westnetz' }, { id: 'type', label: 'Typ' },
-      { id: 'statuses', label: 'Status' },
-      { id: 'pgk', label: 'PGK' },
-      { id: 'notes', label: 'Notizen' }, { id: 'ab_hsw', label: 'AB HSW' },
-      { id: 'ab_mueller', label: 'AB Müller' }
-    ];
-
-    fields.forEach(f => {
-      const oldValue = f.id === "statuses"
-        ? getProjectStatuses(originalProject).join(", ")
-        : String(originalProject[f.id] || "");
-      const newValue = f.id === "statuses"
-        ? getProjectStatuses(form).join(", ")
-        : String(form[f.id] || "");
-      if (oldValue !== newValue) {
-        newLogEntries.push({
-          date: now,
-          user: currentUser,
-          action: `${f.label} geändert`,
-          changes: [{
-            field: f.label,
-            old: oldValue,
-            new: newValue
-          }]
-        });
-      }
-    });
-
-    // Helper für Deep-Comparison (verhindert Loop durch falsche Reihenfolge)
-    const isDifferent = (a, b) => JSON.stringify(a || {}) !== JSON.stringify(b || {});
-
-    const mastenChanged = isDifferent(form.masten, originalProject.masten);
-    const leuchtenChanged = isDifferent(form.leuchten, originalProject.leuchten);
-    const aufmassChanged = JSON.stringify(normalizeAufmass(form.aufmass)) !== JSON.stringify(normalizeAufmass(originalProject.aufmass));
-
-    if (mastenChanged) newLogEntries.push({ date: now, user: currentUser, action: "Masten aktualisiert" });
-    if (leuchtenChanged) newLogEntries.push({ date: now, user: currentUser, action: "Leuchten aktualisiert" });
-    if (aufmassChanged) newLogEntries.push({ date: now, user: currentUser, action: "Aufmaß aktualisiert" });
-
-    // Wenn wirklich gar nichts geändert wurde: Abbruch
-    if (newLogEntries.length === 0) {
-      setIsSaving(false);
-      return;
-    }
-
-    const nextLog = [...(Array.isArray(form.log) ? form.log : []), ...newLogEntries];
-    const logFitsPocketBaseField =
-      new TextEncoder().encode(JSON.stringify(nextLog)).byteLength <= MAX_POCKETBASE_JSON_FIELD_BYTES;
 
     // Payload strikt auf bekannte Collection-Felder begrenzen und nur Felder
     // senden, die die Rolle bearbeiten darf (der Server prüft das ebenfalls,
@@ -4794,7 +4727,7 @@ const saveAction = async () => {
     } else if (mayEditMasten || mayEditAllgemein) {
       // Ohne Aufmaß-Recht nur die Werte übernehmen, die Masten (Werktage) und
       // Allgemein (Proforma-Datum beim Statuswechsel) mitpflegen.
-      aufmassPayload = savedAufmass;
+      aufmassPayload = normalizeAufmass(originalProject.aufmass);
       if (mayEditMasten) {
         aufmassPayload.allgemein.tatsaechlicheWerktage = formAufmass.allgemein.tatsaechlicheWerktage;
       }
@@ -4802,6 +4735,36 @@ const saveAction = async () => {
         aufmassPayload.allgemein.proformaRechnungWeggeschicktAm = formAufmass.allgemein.proformaRechnungWeggeschicktAm;
       }
     }
+
+    // Protokoll: genau das beschreiben, was gespeichert wird.
+    const parseStoredList = (value) => {
+      if (Array.isArray(value)) return value;
+      if (typeof value === "string") {
+        try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+      }
+      return [];
+    };
+    const projectFieldValues = (source) => ({
+      ...Object.fromEntries(Object.keys(PROJECT_FIELD_LABELS).map((key) => [key, String(source?.[key] || "")])),
+      statuses: getProjectStatuses(source).join(", ")
+    });
+    const logChanges = [
+      ...(mayEditAllgemein ? diffProjectFields(projectFieldValues(originalProject), projectFieldValues(form)) : []),
+      ...(mayEditMasten ? diffMasten(parseStoredList(originalProject.masten), Array.isArray(form.masten) ? form.masten : []) : []),
+      ...(aufmassPayload ? diffAufmass(savedAufmass, aufmassPayload) : [])
+    ];
+    const newLogEntry = createLogEntry({ user: currentUser, changes: logChanges });
+
+    // Wenn wirklich gar nichts geändert wurde: Abbruch
+    if (!newLogEntry) {
+      setIsSaving(false);
+      return;
+    }
+
+    const nextLog = appendLogEntry(form.log, newLogEntry);
+    const logFitsPocketBaseField =
+      new TextEncoder().encode(JSON.stringify(nextLog)).byteLength <= MAX_POCKETBASE_JSON_FIELD_BYTES;
+
     const payload = {
       ...(mayEditAllgemein ? {
         name: form.name || "",
@@ -4822,7 +4785,18 @@ const saveAction = async () => {
     };
 
     // API Call
-    const updatedRecord = await pb.collection('projects').update(selectedProject.id, payload);
+    let logSaved = logFitsPocketBaseField;
+    let updatedRecord;
+    try {
+      updatedRecord = await pb.collection('projects').update(selectedProject.id, payload);
+    } catch (err) {
+      // Lehnt der Server nur das Protokoll ab (z. B. ältere Feldgrenze),
+      // die Änderung trotzdem ohne Protokoll speichern.
+      if (!("log" in payload) || !err?.response?.data?.log) throw err;
+      const { log: _rejectedLog, ...payloadWithoutLog } = payload;
+      updatedRecord = await pb.collection('projects').update(selectedProject.id, payloadWithoutLog);
+      logSaved = false;
+    }
 
     // ✅ JETZT DER WICHTIGE TEIL:
     // Wir nehmen den updatedRecord DIREKT aus der DB für unser originalProject.
@@ -4852,10 +4826,10 @@ const saveAction = async () => {
       return;
     }
 
-    setToast(logFitsPocketBaseField
+    setToast(logSaved
       ? "✅ Gespeichert"
-      : "✅ Gespeichert. Änderungsverlauf ist voll; Änderung wurde nicht protokolliert.");
-    scheduleToastDismiss(1500);
+      : "⚠️ Gespeichert, aber das Protokoll ist zu groß für den Server; diese Änderung wurde nicht protokolliert.");
+    scheduleToastDismiss(logSaved ? 1500 : 6000);
 
   } catch (err) {
     const details = err?.response?.data || err?.data || err;
@@ -8892,38 +8866,38 @@ const createProject = async () => {
       📄 Protokoll als .txt exportieren
     </button>
 
-    {(form.log || []).length === 0 && (
+    {displayLog.length === 0 && (
       <div className="jsx-style-af7dd11266" >
         Keine Änderungen vorhanden
       </div>
     )}
 
-    {/* Wir drehen das Array mit .slice().reverse() um, damit das Neueste oben steht */}
-    {(form.log || []).slice().reverse().map((entry, i) => (
-      <div key={i} className="jsx-style-5b3948334b" >
-        {/* Kopfzeile: Datum und Benutzer */}
-        <div className="jsx-style-598972e07c" >
-          <span>{entry.date}</span>
-          <span className="jsx-style-5d90117e2b" >{entry.user || "System"}</span>
-        </div>
-
-        {/* NEU: Einfache Text-Aktion (unser neues Format) */}
-        {entry.action && (
-          <div className="jsx-style-5efab93524" >
-            {entry.action}
-          </div>
-        )}
-
-        {/* ALT: Kompatibilität für das alte 'changes' Format */}
-        {entry.changes && entry.changes.map((c, j) => (
-          <div key={j} className="jsx-style-dd79b6b884" >
-            <strong className="jsx-style-1b761bff55" >{c.field}</strong>:
-            <span className="jsx-style-baddd47286" >{String(c.old)}</span>
-            ➔
-            <span className="jsx-style-7dab2c78ff" >{String(c.new)}</span>
-          </div>
-        ))}
-      </div>
+    {/* Neueste zuerst; Details sind eingeklappt, damit das Protokoll kompakt bleibt */}
+    {displayLog.map((entry, i) => (
+      <details key={`${entry.t}-${i}`} className="project-log-entry">
+        <summary className="project-log-summary">
+          <span className="project-log-meta">
+            <span>{formatLogTime(entry)}</span>
+            <span className="project-log-user">{entry.u || "System"}</span>
+          </span>
+          <span className="project-log-title">{summarizeLogEntry(entry)}</span>
+        </summary>
+        <ul className="project-log-changes">
+          {entry.c.map((change, j) => (
+            <li key={j}>
+              {change.length < 3 ? change[0] : (
+                <>
+                  <span className="project-log-field">{change[0]}:</span>{" "}
+                  <span className="project-log-old">{change[1] === "" ? "–" : change[1]}</span>
+                  {" ➔ "}
+                  <span className="project-log-new">{change[2] === "" ? "–" : change[2]}</span>
+                </>
+              )}
+            </li>
+          ))}
+          {entry.m > 0 && <li className="project-log-more">{formatLogMore(entry)}</li>}
+        </ul>
+      </details>
     ))}
   </div>
 )}
