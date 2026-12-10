@@ -318,13 +318,27 @@ export const createLogEntry = ({ user, time = new Date(), changes }) => {
   return finalizeEntry({ t: Math.floor(time.getTime() / 1000), u: user || "Unbekannt", c: list });
 };
 
-// Deutsches Datum „10.12.2026, 09:02:13“ (alte Einträge) → Sekunden.
+// Alte Einträge tragen deutsche Ortszeit („10.12.2026, 09:02:13“), unabhängig
+// von der Zeitzone des Rechners (der Server rechnet in UTC). Sommerzeit: letzter
+// Sonntag im März bis letzter Sonntag im Oktober, jeweils 01:00 UTC.
+// Gleiche Rechnung wie pb_hooks/project_log_shared.js.
+const lastSundayUtc = (year, month) => {
+  const last = new Date(Date.UTC(year, month + 1, 0));
+  return Date.UTC(year, month, last.getUTCDate() - last.getUTCDay(), 1);
+};
+const berlinToEpochSeconds = (y, mo, d, h, mi, s) => {
+  const asUtc = Date.UTC(y, mo - 1, d, h, mi, s);
+  const summer = asUtc - 2 * 3600000 >= lastSundayUtc(y, 2) && asUtc - 2 * 3600000 < lastSundayUtc(y, 9);
+  return Math.floor((asUtc - (summer ? 2 : 1) * 3600000) / 1000);
+};
+
+// Deutsches Datum (alte Einträge) → Sekunden.
 export const parseGermanLogDate = (value) => {
   const match = String(value || "").match(/(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   if (!match) return 0;
-  const [, d, mo, y, h, mi, s] = match;
-  const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s || 0));
-  return Number.isNaN(date.getTime()) ? 0 : Math.floor(date.getTime() / 1000);
+  const n = match.slice(1).map((v) => Number(v || 0));
+  const seconds = berlinToEpochSeconds(n[2], n[1], n[0], n[3], n[4], n[5]);
+  return Number.isFinite(seconds) ? seconds : 0;
 };
 
 // Nur einfache Werte als Text übernehmen; Objekte würden sonst als „[object Object]“ erscheinen.

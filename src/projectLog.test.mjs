@@ -114,7 +114,9 @@ test("Ältere, bereits gekürzte Einträge behalten ihren Hinweis auf weitere Ä
 });
 
 test("Hilfsfunktionen", () => {
-  assert.equal(parseGermanLogDate("1.2.2026, 9:05:00"), Math.floor(new Date(2026, 1, 1, 9, 5).getTime() / 1000));
+  assert.equal(parseGermanLogDate("1.2.2026, 9:05:00"), Date.UTC(2026, 1, 1, 8, 5) / 1000, "Winterzeit");
+  assert.equal(parseGermanLogDate("10.07.2026, 14:00:00"), Date.UTC(2026, 6, 10, 12, 0) / 1000, "Sommerzeit");
+  assert.equal(parseGermanLogDate("29.03.2026, 03:30"), Date.UTC(2026, 2, 29, 1, 30) / 1000, "Tag der Umstellung");
   assert.equal(parseGermanLogDate("kaputt"), 0);
   assert.equal(formatLogChange(["Kabel", "", "15"]), "Kabel: – → 15");
   assert.equal(formatLogChange(["Mast 3 hinzugefügt"]), "Mast 3 hinzugefügt");
