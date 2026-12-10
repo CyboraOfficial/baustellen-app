@@ -22,6 +22,8 @@ import {
   getReportingPeriodDateRange,
   resolveMonthlyReportingDate
 } from './nachkalkulationMonatlich.mjs';
+import { countMastActions } from './mastAktionStatistik.mjs';
+import { MastZielButton, MastZielAuswertung } from './MastZielPanel';
 import { MUELLER_UNASSIGNED_POSITIONS, orderMuellerBillingCategories } from './abrechnungMueller.mjs';
 import { HSW_UNASSIGNED_POSITIONS, orderHswBillingCategories } from './abrechnungHsw.mjs';
 import MastBatchForm, { LEUCHTEN_DATA } from './MastBatchForm';
@@ -952,8 +954,18 @@ function BauzeitenplanModal({
         setTypeFilterOpen(false);
       }
     };
+    // ESC schließt nur das Dropdown, nicht den ganzen Bauzeitenplan
+    const handleEscape = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setTypeFilterOpen(false);
+    };
     document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape, true);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape, true);
+    };
   }, [typeFilterOpen]);
 
   useEffect(() => {
@@ -1589,7 +1601,7 @@ function BauzeitenplanModal({
                 placeholder="z. B. Urlaub, Wartung..."
                 value={freetextPrompt.text}
                 onChange={(e) => setFreetextPrompt((prev) => ({ ...prev, text: e.target.value }))}
-                onKeyDown={(e) => { if (e.key === 'Enter') submitFreetextPrompt(); if (e.key === 'Escape') setFreetextPrompt(null); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') submitFreetextPrompt(); if (e.key === 'Escape') { e.stopPropagation(); setFreetextPrompt(null); } }}
                 className="mast-input-base jsx-style-0794b0f669"
 
               />
@@ -4501,15 +4513,24 @@ useEffect(() => {
         return;
       }
       if (fileViewer) return;
-      // 1. Priorität: Wenn im Suchfeld etwas steht, leere es zuerst
-      if (search !== "") {
-        setSearch("");
-      }
-      // 2. Priorität: Wenn die Suche leer ist, aber ein Projekt offen, schließe das Projekt
-      else if (selectedProject) {
+      // Fenster und Popups von innen nach außen schließen. Unterfenster mit
+      // eigener ESC-Behandlung stoppen das Ereignis vorher selbst.
+      if (chartDetailOpen) { setChartDetailOpen(false); return; }
+      if (ordersExportPopupOpen) { setOrdersExportPopupOpen(false); return; }
+      if (downloadFolderPopupOpen) { setDownloadFolderPopupOpen(false); return; }
+      if (bauzeitenplanOpen) { setBauzeitenplanOpen(false); return; }
+      if (notificationsOpen) { setNotificationsOpen(false); return; }
+      if (settingsOpen) { setSettingsOpen(false); return; }
+      // 1. Priorität: Offene Baustelle schließen, die Suche bleibt erhalten,
+      // damit man wieder in der Trefferliste landet.
+      if (selectedProject) {
         setSelectedProject(null);
         // Falls du eine 'mode' Variable nutzt, um zwischen Liste und Details zu switchen:
         if (typeof setMode === "function") setMode("list");
+      }
+      // 2. Priorität: Ohne offene Baustelle die Suche leeren
+      else if (search !== "") {
+        setSearch("");
       }
 
       // Optional: Filter zurücksetzen, falls gewünscht
@@ -4524,7 +4545,7 @@ useEffect(() => {
   return () => {
     window.removeEventListener("keydown", handleKeyDown);
   };
-}, [search, selectedProject, appDialog, fileViewer]); // Diese Variablen muss der Hook "beobachten"
+}, [search, selectedProject, appDialog, fileViewer, chartDetailOpen, ordersExportPopupOpen, downloadFolderPopupOpen, bauzeitenplanOpen, notificationsOpen, settingsOpen]); // Diese Variablen muss der Hook "beobachten"
 
 useEffect(() => {
   const map = mapRef.current;
@@ -5016,25 +5037,6 @@ const createProject = async () => {
     if (text.includes("olsberg")) return "Olsberg";
     if (text.includes("bestwig")) return "Bestwig";
     return "Sonstige";
-  };
-
-  const countMastActions = (masten = []) => {
-    let montageCount = 0;
-    let demontageCount = 0;
-
-    (Array.isArray(masten) ? masten : []).forEach((m) => {
-      const action = String(m?.aktion || m?.typ || "").toLowerCase();
-      if (action.includes("tausch")) {
-        montageCount += 1;
-        demontageCount += 1;
-      } else if (action.includes("montage")) {
-        montageCount += 1;
-      } else if (action.includes("demontage")) {
-        demontageCount += 1;
-      }
-    });
-
-    return { montageCount, demontageCount };
   };
 
   const parseProjectAufmassStats = (project) => {
@@ -7900,7 +7902,7 @@ const createProject = async () => {
                             value={m.netzanschlussUeber1m || ""}
                             onChange={(e) => updateAufmass(originalIndex, 'netzanschlussUeber1m', e.target.value)}
                             onBlur={(e) => {
-                              const suggestion = getKabelverlegenMastSuggestion(m.grabenKabelverlegen, e.currentTarget.value);
+                              const suggestion = getKabelverlegenMastSuggestion(m.grabenKabelverlegen, e.currentTarget.value, m.grabenKabelverlegenErw);
                               if (suggestion !== null) updateAufmass(originalIndex, 'grabenKabelverlegen', suggestion);
                             }}
                           />
@@ -7916,7 +7918,17 @@ const createProject = async () => {
                             <span>Kabel verlegen Mast (m):</span>
                             <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1"  value={m.grabenKabelverlegen || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegen', e.target.value)} />
                             <span>Kabel verlegen Graben (m):</span>
-                            <input type="text" inputMode="decimal" className="mast-input-base jsx-style-b1c02c9be1" value={m.grabenKabelverlegenErw || ""} onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegenErw', e.target.value)} />
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              className="mast-input-base jsx-style-b1c02c9be1"
+                              value={m.grabenKabelverlegenErw || ""}
+                              onChange={(e) => updateAufmass(originalIndex, 'grabenKabelverlegenErw', e.target.value)}
+                              onBlur={(e) => {
+                                const suggestion = getKabelverlegenMastSuggestion(m.grabenKabelverlegen, m.netzanschlussUeber1m, e.currentTarget.value);
+                                if (suggestion !== null) updateAufmass(originalIndex, 'grabenKabelverlegen', suggestion);
+                              }}
+                            />
                             <span>Montagegrube (Stk):</span>
                             <input type="number" className="mast-input-base jsx-style-b1c02c9be1"  value={m.montagegrube || ""} onChange={(e) => updateAufmass(originalIndex, 'montagegrube', e.target.value)} />
                             <span>Boden-rakete für Schutzrohr bis d90 (m):</span>
@@ -10127,6 +10139,7 @@ const createProject = async () => {
                       setNewFileFolderName("");
                       setFileFolderPopupOpen(true);
                     }}
+                    extraActions={hasAdminRole ? <MastZielButton readOnly={isOfflineReadOnly} /> : null}
                   />
                 )
                 : (
@@ -10226,7 +10239,8 @@ const createProject = async () => {
                 { id: 'distribution', label: 'Rentabilität' },
                 { id: 'monthly', label: 'Monatliche Stunden' },
                 { id: 'monthly-difference', label: 'Monatliche Differenzen' },
-                { id: 'yearly-difference', label: 'Jahresübersicht' }
+                { id: 'yearly-difference', label: 'Jahresübersicht' },
+                { id: 'mast-ziel', label: 'Masten-Ziel' }
               ].map((chart) => (
                 <button
                   key={chart.id}
@@ -10592,9 +10606,12 @@ const createProject = async () => {
               {settingsChartView === 'yearly-difference' &&
                 renderDifferencePeriodCharts(yearlyDifferenceData, 'year', yearlyDifferenceScale)}
 
+              {settingsChartView === 'mast-ziel' && <MastZielAuswertung rows={analyticsRowsBase} />}
+
               {analyticsRows.length === 0 &&
                 settingsChartView !== 'monthly-difference' &&
-                settingsChartView !== 'yearly-difference' && (
+                settingsChartView !== 'yearly-difference' &&
+                settingsChartView !== 'mast-ziel' && (
                 <div className="jsx-style-01d5a6c673" >Keine Datensätze für die aktuelle Filter-/Sortierauswahl.</div>
               )}
             </div>

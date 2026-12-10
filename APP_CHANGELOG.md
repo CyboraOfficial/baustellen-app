@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+- Suche: ESC schließt eine über die Suche geöffnete Baustelle zuerst und behält den Suchbegriff; erst das nächste ESC leert die Suche.
+- ESC schließt jetzt auch Einstellungen, Bauzeitenplan, Benachrichtigungen und die Popups der Nachkalkulation. Offene Unterfenster und Dropdowns werden dabei zuerst geschlossen.
+- Aufmaß: „Kabel verlegen Mast“ wird nur noch automatisch vorbelegt, wenn auch Kabel im Graben verlegt wird.
+- Nachkalkulation: LK-/SiKa-Tausch zählt nicht mehr als Mast-Montage, und Demontagen werden nicht mehr als Montagen gezählt.
+- Nachkalkulation: Neue Ansicht „Masten-Ziel“ mit Soll/Ist je Monat, Verzug, noch zu stellenden Masten und nötigen Masten pro Arbeitstag bis Jahresende. Arbeitstage werden mit Feiertagen aus dem Internet berechnet (offline lokal). Das Ziel je Jahr stellen Admins unter „Admin“ → „Masten-Ziel“ ein.
+
+## 1.6.4
+
+## 1.6.3
+
+## 1.6.2
+
 - Bauzeitenplan: Einplanungen lassen sich an beiden Seiten über die ganze Balkenhöhe verlängern und verkürzen (links der Start, rechts das Ende), auch per Touch.
 - Bauzeitenplan (nur Ansicht): Ziehgriffe und Löschen-✕ werden nicht mehr angezeigt, und auf Touchgeräten lässt sich auch über Balken scrollen.
 - Bauzeitenplan: Der Hinweis „x geplant“ bei Baustellen mit langem Namen wird wieder als kompaktes Etikett angezeigt und nicht mehr in die Höhe gezogen.
