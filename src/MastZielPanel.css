@@ -1,0 +1,193 @@
+/* Masten-Ziel (Issue #124) – dunkler Einstellungs-/Nachkalkulationsbereich */
+
+.admin-security-dialog.mast-ziel-dialog {
+  width: min(560px, 100%);
+}
+
+.mast-ziel-admin {
+  margin-top: 12px;
+  color: var(--ui-color-slate-200);
+}
+
+.mast-ziel-hinweis {
+  margin: 0 0 10px;
+}
+
+.mast-ziel-erfolg {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  color: var(--ui-color-green-400);
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 7px;
+}
+
+.mast-ziel-admin-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.mast-ziel-feld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ui-color-slate-400);
+  font-size: var(--ui-font-size-sm);
+}
+
+.mast-ziel-feld .admin-input {
+  width: 160px;
+}
+
+.mast-ziel-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mast-ziel-liste li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 360px;
+  padding: 4px 4px 4px 10px;
+  background: var(--ui-color-slate-800);
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 8px;
+}
+
+.mast-ziel-auswertung {
+  color: var(--ui-color-slate-200);
+}
+
+.mast-ziel-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mast-ziel-titel {
+  margin: 0;
+  color: var(--ui-color-93c5fd);
+}
+
+.mast-ziel-jahr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-color-slate-400);
+  font-size: var(--ui-font-size-sm);
+}
+
+.mast-ziel-jahr select {
+  min-height: 30px;
+  padding: 4px 8px;
+  color: var(--ui-color-slate-200);
+  background: var(--ui-color-slate-900);
+  border: 1px solid var(--ui-color-slate-600);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.mast-ziel-jahr select:focus-visible {
+  outline: 2px solid var(--ui-color-sky-400);
+  outline-offset: 2px;
+}
+
+.mast-ziel-fehler,
+.mast-ziel-leer {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 6px;
+}
+
+.mast-ziel-fehler {
+  color: var(--ui-color-red-400);
+}
+
+.mast-ziel-leer {
+  color: var(--ui-color-slate-400);
+}
+
+.mast-ziel-kacheln {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mast-ziel-kachel {
+  padding: 8px;
+  background: var(--ui-color-gray-900);
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 6px;
+}
+
+.mast-ziel-kachel-label {
+  color: var(--ui-color-slate-400);
+  font-size: var(--ui-font-size-sm);
+}
+
+.mast-ziel-kachel-wert {
+  color: var(--ui-color-slate-100);
+  font-size: var(--ui-font-size-md);
+}
+
+.mast-ziel-kachel-wert.positive {
+  color: var(--ui-color-green-400);
+}
+
+.mast-ziel-kachel-wert.negative {
+  color: var(--ui-color-red-400);
+}
+
+.mast-ziel-tabelle-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 6px;
+}
+
+.mast-ziel-tabelle {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-font-size-sm);
+}
+
+.mast-ziel-tabelle th,
+.mast-ziel-tabelle td {
+  padding: 6px 8px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--ui-color-slate-700);
+}
+
+.mast-ziel-tabelle thead th {
+  color: var(--ui-color-slate-400);
+  font-weight: 600;
+  background: var(--ui-color-gray-900);
+}
+
+.mast-ziel-tabelle tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.mast-ziel-tabelle tbody tr:last-child th,
+.mast-ziel-tabelle tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+@media (max-width: 820px) {
+  .mast-ziel-kacheln {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

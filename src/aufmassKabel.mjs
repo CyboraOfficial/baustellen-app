@@ -32,8 +32,10 @@ export function calculateKabelSummen(masten) {
   return summen;
 }
 
-export function getKabelverlegenMastSuggestion(existingValue, netzanschlussUeber1m) {
+// Vorschlag nur, wenn auch Kabel im Graben verlegt wird (Issue #122).
+export function getKabelverlegenMastSuggestion(existingValue, netzanschlussUeber1m, kabelImGraben) {
   if (existingValue !== undefined && existingValue !== null && String(existingValue).trim() !== "") return null;
+  if (num(kabelImGraben) <= 0) return null;
   const anzahl = num(netzanschlussUeber1m);
   if (anzahl <= 0) return null;
   return String(Number((anzahl * 1.5).toFixed(2))).replace(".", ",");

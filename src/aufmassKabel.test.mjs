@@ -25,10 +25,16 @@ test("Leere und alte Einträge sowie unbekannte Aktionen bleiben nachvollziehbar
 });
 
 test("Kabel verlegen Mast schlägt 1,5 m je Netzanschluss nur für leere Felder vor", () => {
-  assert.equal(getKabelverlegenMastSuggestion("", "2"), "3");
-  assert.equal(getKabelverlegenMastSuggestion("", "1"), "1,5");
-  assert.equal(getKabelverlegenMastSuggestion("4", "2"), null);
-  assert.equal(getKabelverlegenMastSuggestion("", "0"), null);
+  assert.equal(getKabelverlegenMastSuggestion("", "2", "10"), "3");
+  assert.equal(getKabelverlegenMastSuggestion("", "1", "5,5"), "1,5");
+  assert.equal(getKabelverlegenMastSuggestion("4", "2", "10"), null);
+  assert.equal(getKabelverlegenMastSuggestion("", "0", "10"), null);
+});
+
+test("Kabel verlegen Mast wird ohne Kabel im Graben nicht vorbelegt", () => {
+  assert.equal(getKabelverlegenMastSuggestion("", "2", ""), null);
+  assert.equal(getKabelverlegenMastSuggestion("", "2", "0"), null);
+  assert.equal(getKabelverlegenMastSuggestion("", "2"), null);
 });
 
 test("Kabel verlegen Graben folgt je Mast der ANS/ERW-Grenze des Grabens", () => {

@@ -296,7 +296,8 @@ export default function UserAdminPanel({
   onDeleteCrew,
   onReorderCrews,
   canManageFileFolders = false,
-  onManageFileFolders
+  onManageFileFolders,
+  extraActions = null
 }) {
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -576,6 +577,7 @@ export default function UserAdminPanel({
             Dateiordner verwalten
           </button>
         )}
+        {extraActions}
         <button
           type="button"
           className="admin-button admin-button-primary admin-create-trigger"
