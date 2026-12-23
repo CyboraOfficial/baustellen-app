@@ -1990,6 +1990,7 @@
 
 #root .jsx-style-da7f997872 {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
   border-bottom: 1px solid var(--ui-color-slate-700);

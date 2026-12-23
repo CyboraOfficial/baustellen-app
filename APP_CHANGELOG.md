@@ -2,7 +2,7 @@
 
 ## Unveröffentlicht
 
-- Winterdienst: Neues Fenster mit allen Standorten und Status je Monat (November bis April), Einsätzen, automatischer Abrechnung nach hinterlegten Preisen und Excel-Export. Der Zugriff wird unter „Admin“ je Rolle freigeschaltet; anfangs sehen ihn nur Admins.
+- Winterdienst: Neuer Tab in den Einstellungen mit allen Standorten und Status je Monat (November bis April), Einsätzen, automatischer Abrechnung nach hinterlegten Preisen und Excel-Export. Der Zugriff wird unter „Admin“ je Rolle freigeschaltet; anfangs sehen ihn nur Admins.
 
 ## 1.6.6
 

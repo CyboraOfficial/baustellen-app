@@ -25,7 +25,7 @@ import {
   parseZahl,
   sortStandorte
 } from "./winterdienst.mjs";
-import "./WinterdienstModal.css";
+import "./WinterdienstPanel.css";
 
 const STANDORTE = "winterdienst_standorte";
 const EINSAETZE = "winterdienst_einsaetze";
@@ -437,7 +437,8 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
   );
 }
 
-export default function WinterdienstModal({ open, onClose, canEdit, setToast, requestConfirmation }) {
+// Inhalt des Tabs „Winterdienst“ in den Einstellungen.
+export default function WinterdienstPanel({ canEdit, setToast, requestConfirmation }) {
   const aktuelleSaison = getSaisonStart();
   const [startjahr, setStartjahr] = useState(aktuelleSaison);
   const [daten, setDaten] = useState({ standorte: [], einsaetze: [], monate: [] });
@@ -451,11 +452,6 @@ export default function WinterdienstModal({ open, onClose, canEdit, setToast, re
   const saisonMonate = useMemo(() => getSaisonMonate(startjahr), [startjahr]);
 
   useEffect(() => {
-    if (!open) {
-      setAuswahl(null);
-      setDialog(null);
-      return undefined;
-    }
     let active = true;
     const von = saisonMonate[0];
     const bis = saisonMonate[saisonMonate.length - 1];
@@ -475,9 +471,7 @@ export default function WinterdienstModal({ open, onClose, canEdit, setToast, re
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [open, saisonMonate]);
-
-  if (!open) return null;
+  }, [saisonMonate]);
 
   const alleStandorte = sortStandorte(daten.standorte);
   const standorte = alleStandorte.filter((standort) => inaktiveZeigen || !standort.inaktiv);
@@ -613,145 +607,136 @@ export default function WinterdienstModal({ open, onClose, canEdit, setToast, re
   const saisons = [...new Set([aktuelleSaison + 1, aktuelleSaison, aktuelleSaison - 1, aktuelleSaison - 2, startjahr])].sort((a, b) => b - a);
 
   return (
-    <div onClick={onClose} className="jsx-style-b2b3e31fe0">
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="jsx-style-f37debde2a winterdienst"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="winterdienst-titel"
-      >
-        <div className="jsx-style-b976126d9d">
-          <h3 id="winterdienst-titel" className="jsx-style-c45ee5e511">Winterdienst{canEdit ? "" : " (nur Ansicht)"}</h3>
-          <div className="wd-aktionen">
-            <label className="wd-saison">
-              <span>Saison</span>
-              <select className="admin-input" value={startjahr} onChange={(e) => { setAuswahl(null); setStartjahr(Number(e.target.value)); }}>
-                {saisons.map((jahr) => <option key={jahr} value={jahr}>{getSaisonLabel(jahr)}</option>)}
-              </select>
-            </label>
-            {canEdit && (
-              <>
-                <button type="button" className="admin-button admin-button-primary wd-button" disabled={loading} onClick={() => setDialog({ standort: null })}>Standort anlegen</button>
-                {importButton}
-                <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={importiere} />
-              </>
-            )}
-            <button type="button" className="admin-button admin-button-secondary wd-button" disabled={loading || standorte.length === 0} onClick={exportiere}>Excel Export</button>
-            <button type="button" className="admin-button admin-button-secondary wd-button" onClick={onClose}>Schließen</button>
-          </div>
-        </div>
-
-        <div className="wd-inhalt">
-          {error && <div role="alert" className="admin-error">{error}</div>}
-          {loading && <p className="admin-muted" role="status">Winterdienst wird geladen…</p>}
-
-          {!loading && !error && gewaehlt && (
+    <div className="winterdienst">
+      <div className="wd-kopf">
+        <h4 className="wd-titel">Winterdienst{canEdit ? "" : " (nur Ansicht)"}</h4>
+        <div className="wd-aktionen">
+          <label className="wd-saison">
+            <span>Saison</span>
+            <select className="admin-input" value={startjahr} onChange={(e) => { setAuswahl(null); setStartjahr(Number(e.target.value)); }}>
+              {saisons.map((jahr) => <option key={jahr} value={jahr}>{getSaisonLabel(jahr)}</option>)}
+            </select>
+          </label>
+          {canEdit && (
             <>
-              <div className="wd-detail-kopf">
-                <button type="button" className="admin-button admin-button-secondary wd-button" onClick={() => setAuswahl(null)}>← Übersicht</button>
-                <h4 className="wd-detail-titel">{gewaehlt.nr} · {gewaehlt.name}</h4>
-                <label className="wd-saison">
-                  <span>Monat</span>
-                  <select className="admin-input" value={auswahl.monat} onChange={(e) => setAuswahl({ ...auswahl, monat: e.target.value })}>
-                    {saisonMonate.map((monat) => <option key={monat} value={monat}>{formatMonat(monat, "long")}</option>)}
-                  </select>
-                </label>
-                {canEdit && (
-                  <button type="button" className="admin-button admin-button-secondary wd-button" onClick={() => setDialog({ standort: gewaehlt })}>
-                    Standort und Preise bearbeiten
-                  </button>
-                )}
-              </div>
-              <MonatDetail
-                key={`${gewaehlt.id}-${auswahl.monat}`}
-                standort={gewaehlt}
-                monat={auswahl.monat}
-                eintrag={getEintrag(gewaehlt.id, auswahl.monat)}
-                einsaetze={daten.einsaetze}
-                canEdit={canEdit}
-                saving={saving}
-                onStatus={(status) => speichereMonat(gewaehlt.id, auswahl.monat, { status })}
-                onBemerkung={(bemerkung) => speichereMonat(gewaehlt.id, auswahl.monat, { bemerkung })}
-                onCreate={erstelleEinsatz}
-                onDelete={loescheEinsatz}
-              />
+              <button type="button" className="admin-button admin-button-primary wd-button" disabled={loading} onClick={() => setDialog({ standort: null })}>Standort anlegen</button>
+              {importButton}
+              <input ref={importRef} type="file" accept=".json,application/json" hidden onChange={importiere} />
             </>
           )}
+          <button type="button" className="admin-button admin-button-secondary wd-button" disabled={loading || standorte.length === 0} onClick={exportiere}>Excel Export</button>
+        </div>
+      </div>
 
-          {!loading && !error && !gewaehlt && standorte.length === 0 && (
-            <p className="admin-muted">
-              Noch keine Standorte vorhanden.{canEdit ? " Lege einen Standort an oder importiere die Standortliste als JSON-Datei." : ""}
-            </p>
-          )}
+      <div className="wd-inhalt">
+        {error && <div role="alert" className="admin-error">{error}</div>}
+        {loading && <p className="admin-muted" role="status">Winterdienst wird geladen…</p>}
 
-          {!loading && !error && !gewaehlt && standorte.length > 0 && (
-            <div className="admin-table-scroll">
-              <table className="admin-table wd-matrix">
-                <thead>
-                  <tr>
-                    <th scope="col">Standort</th>
-                    {saisonMonate.map((monat) => <th scope="col" key={monat}>{formatMonat(monat)}</th>)}
-                    <th scope="col">Fortschritt</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {standorte.map((standort) => (
-                    <tr key={standort.id} className={standort.inaktiv ? "wd-inaktiv" : undefined}>
-                      <th scope="row">
-                        <span className="wd-standort-name">{standort.nr} · {standort.name}{standort.inaktiv ? " (inaktiv)" : ""}</span>
-                        <span className="wd-standort-info">{standort.ausgefuehrtVon}</span>
-                        <span className="wd-standort-info">{standort.abrechnungsweg}</span>
-                      </th>
-                      {saisonMonate.map((monat) => {
-                        const abrechnung = berechneMonat(standort, daten.einsaetze, monat);
-                        const bezeichnung = `${standort.nr} ${standort.name}, ${formatMonat(monat, "long")}`;
-                        return (
-                          <td key={monat}>
-                            <StatusSelect
-                              status={getStatus(standort.id, monat)}
-                              label={`Status ${bezeichnung}`}
-                              disabled={!canEdit || saving}
-                              onChange={(status) => speichereMonat(standort.id, monat, { status })}
-                            />
-                            <button
-                              type="button"
-                              className="wd-zelle-button"
-                              aria-label={`Einsätze öffnen: ${bezeichnung}`}
-                              onClick={() => setAuswahl({ standort: standort.id, monat })}
-                            >
-                              <span>{abrechnung.anzahl} {abrechnung.anzahl === 1 ? "Einsatz" : "Einsätze"}</span>
-                              {abrechnung.erloesSumme > 0 && <strong>{formatEuro(abrechnung.erloesSumme)}{abrechnung.vollstaendig ? "" : " *"}</strong>}
-                            </button>
-                          </td>
-                        );
-                      })}
-                      <td className="wd-fortschritt">{berechneFortschritt(saisonMonate.map((monat) => getStatus(standort.id, monat)))} %</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th scope="row">Erledigt je Monat</th>
-                    {saisonMonate.map((monat) => <td key={monat}>{berechneFortschritt(standorte.map((s) => getStatus(s.id, monat)))} %</td>)}
-                    <td className="wd-fortschritt">{berechneFortschritt(standorte.flatMap((s) => saisonMonate.map((monat) => getStatus(s.id, monat))))} %</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-          {!loading && !error && !gewaehlt && alleStandorte.length > 0 && (
-            <div className="wd-fuss admin-muted">
-              <span>Beträge netto an den Kunden. * = nicht alle Positionen haben einen Preis.</span>
-              {alleStandorte.some((standort) => standort.inaktiv) && (
-                <label className="wd-check">
-                  <input type="checkbox" checked={inaktiveZeigen} onChange={(e) => setInaktiveZeigen(e.target.checked)} />
-                  <span>Inaktive Standorte anzeigen</span>
-                </label>
+        {!loading && !error && gewaehlt && (
+          <>
+            <div className="wd-detail-kopf">
+              <button type="button" className="admin-button admin-button-secondary wd-button" onClick={() => setAuswahl(null)}>← Übersicht</button>
+              <h4 className="wd-detail-titel">{gewaehlt.nr} · {gewaehlt.name}</h4>
+              <label className="wd-saison">
+                <span>Monat</span>
+                <select className="admin-input" value={auswahl.monat} onChange={(e) => setAuswahl({ ...auswahl, monat: e.target.value })}>
+                  {saisonMonate.map((monat) => <option key={monat} value={monat}>{formatMonat(monat, "long")}</option>)}
+                </select>
+              </label>
+              {canEdit && (
+                <button type="button" className="admin-button admin-button-secondary wd-button" onClick={() => setDialog({ standort: gewaehlt })}>
+                  Standort und Preise bearbeiten
+                </button>
               )}
             </div>
-          )}
-        </div>
+            <MonatDetail
+              key={`${gewaehlt.id}-${auswahl.monat}`}
+              standort={gewaehlt}
+              monat={auswahl.monat}
+              eintrag={getEintrag(gewaehlt.id, auswahl.monat)}
+              einsaetze={daten.einsaetze}
+              canEdit={canEdit}
+              saving={saving}
+              onStatus={(status) => speichereMonat(gewaehlt.id, auswahl.monat, { status })}
+              onBemerkung={(bemerkung) => speichereMonat(gewaehlt.id, auswahl.monat, { bemerkung })}
+              onCreate={erstelleEinsatz}
+              onDelete={loescheEinsatz}
+            />
+          </>
+        )}
+
+        {!loading && !error && !gewaehlt && standorte.length === 0 && (
+          <p className="admin-muted">
+            Noch keine Standorte vorhanden.{canEdit ? " Lege einen Standort an oder importiere die Standortliste als JSON-Datei." : ""}
+          </p>
+        )}
+
+        {!loading && !error && !gewaehlt && standorte.length > 0 && (
+          <div className="admin-table-scroll">
+            <table className="admin-table wd-matrix">
+              <thead>
+                <tr>
+                  <th scope="col">Standort</th>
+                  {saisonMonate.map((monat) => <th scope="col" key={monat}>{formatMonat(monat)}</th>)}
+                  <th scope="col">Fortschritt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {standorte.map((standort) => (
+                  <tr key={standort.id} className={standort.inaktiv ? "wd-inaktiv" : undefined}>
+                    <th scope="row">
+                      <span className="wd-standort-name">{standort.nr} · {standort.name}{standort.inaktiv ? " (inaktiv)" : ""}</span>
+                      <span className="wd-standort-info">{standort.ausgefuehrtVon}</span>
+                      <span className="wd-standort-info">{standort.abrechnungsweg}</span>
+                    </th>
+                    {saisonMonate.map((monat) => {
+                      const abrechnung = berechneMonat(standort, daten.einsaetze, monat);
+                      const bezeichnung = `${standort.nr} ${standort.name}, ${formatMonat(monat, "long")}`;
+                      return (
+                        <td key={monat}>
+                          <StatusSelect
+                            status={getStatus(standort.id, monat)}
+                            label={`Status ${bezeichnung}`}
+                            disabled={!canEdit || saving}
+                            onChange={(status) => speichereMonat(standort.id, monat, { status })}
+                          />
+                          <button
+                            type="button"
+                            className="wd-zelle-button"
+                            aria-label={`Einsätze öffnen: ${bezeichnung}`}
+                            onClick={() => setAuswahl({ standort: standort.id, monat })}
+                          >
+                            <span>{abrechnung.anzahl} {abrechnung.anzahl === 1 ? "Einsatz" : "Einsätze"}</span>
+                            {abrechnung.erloesSumme > 0 && <strong>{formatEuro(abrechnung.erloesSumme)}{abrechnung.vollstaendig ? "" : " *"}</strong>}
+                          </button>
+                        </td>
+                      );
+                    })}
+                    <td className="wd-fortschritt">{berechneFortschritt(saisonMonate.map((monat) => getStatus(standort.id, monat)))} %</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Erledigt je Monat</th>
+                  {saisonMonate.map((monat) => <td key={monat}>{berechneFortschritt(standorte.map((s) => getStatus(s.id, monat)))} %</td>)}
+                  <td className="wd-fortschritt">{berechneFortschritt(standorte.flatMap((s) => saisonMonate.map((monat) => getStatus(s.id, monat))))} %</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+        {!loading && !error && !gewaehlt && alleStandorte.length > 0 && (
+          <div className="wd-fuss admin-muted">
+            <span>Beträge netto an den Kunden. * = nicht alle Positionen haben einen Preis.</span>
+            {alleStandorte.some((standort) => standort.inaktiv) && (
+              <label className="wd-check">
+                <input type="checkbox" checked={inaktiveZeigen} onChange={(e) => setInaktiveZeigen(e.target.checked)} />
+                <span>Inaktive Standorte anzeigen</span>
+              </label>
+            )}
+          </div>
+        )}
       </div>
       {dialog && canEdit && (
         <StandortDialog

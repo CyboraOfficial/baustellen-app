@@ -1,4 +1,9 @@
-/* Winterdienst – dunkles Fenster wie der Bauzeitenplan */
+/* Winterdienst – Tab in den dunklen Einstellungen */
+
+.winterdienst {
+  margin-top: 12px;
+  color: var(--ui-color-slate-200);
+}
 
 .winterdienst,
 .winterdienst *,
@@ -26,6 +31,7 @@
   color-scheme: dark;
 }
 
+.wd-kopf,
 .wd-aktionen,
 .wd-detail-kopf,
 .wd-fuss {
@@ -35,11 +41,18 @@
   gap: 8px;
 }
 
+.wd-kopf {
+  justify-content: space-between;
+}
+
+.wd-titel {
+  margin: 0;
+  color: var(--ui-color-slate-100);
+  font-size: var(--ui-font-size-lg);
+}
+
 .wd-inhalt {
-  flex: 1;
-  min-height: 0;
   margin-top: 12px;
-  overflow: auto;
 }
 
 .wd-saison {
