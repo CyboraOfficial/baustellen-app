@@ -462,7 +462,7 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, vorlage, canEdit, sa
   const mitAdresse = liste.some((einsatz) => einsatz.objekt);
   const mitZeiten = standort.art === "umspannwerk";
   const mitStundenart = standort.art === "aufmass";
-  const nachweisTyp = getVorlagenTyp(standort.art);
+  const nachweisTyp = getVorlagenTyp(standort);
   const letzter = einsaetze.filter((e) => e.standort === standort.id).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
 
   return (
@@ -875,7 +875,7 @@ export default function WinterdienstPanel({ canEdit, canDelete, setToast, reques
               monat={auswahl.monat}
               eintrag={getEintrag(gewaehlt.id, auswahl.monat)}
               einsaetze={daten.einsaetze}
-              vorlage={vorlagen.find((vorlage) => vorlage.typ === getVorlagenTyp(gewaehlt.art))}
+              vorlage={vorlagen.find((vorlage) => vorlage.typ === getVorlagenTyp(gewaehlt))}
               canEdit={canEdit}
               saving={saving}
               onStatus={(status) => speichereMonat(gewaehlt.id, auswahl.monat, { status })}

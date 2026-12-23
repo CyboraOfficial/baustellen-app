@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as XLSX from "xlsx";
 import { berechneMonat, getArbeitsstunden, getNummerVorschlag, getStundenart } from "./winterdienst.mjs";
-import { erstelleNachweis, getDateiname, pruefeVorlage, toExcelDatum } from "./winterdienstExport.mjs";
+import { erstelleNachweis, getDateiname, getVorlagenTyp, pruefeVorlage, toExcelDatum } from "./winterdienstExport.mjs";
 
 // Nachgebaute Vorlagen mit erfundenen Werten; echte Vorlagen liegen nur in PocketBase.
 const mappe = (zeilen) => {
@@ -39,6 +39,10 @@ const STUNDENZETTEL = mappe([
   ["Leistungsnachweis"], ["Monat:", null, 46000], ["Datum", "LV-Position", "Beginn", "Ende", "Streuen", "Streuen und Räumen", "Gesamt"],
   [46000, "Arbtskrft./Monteur", 0.1, 0.2, "", "x", "9 Std."], ["", "Hydr. Mobil-Bagger", "", "", "", "", "9 Std."], ["", "Streusalz 50kg", "", "", "", "", "9 SK"],
   ["Umspannwerke", "Alte Gruppe"], [""], [""], ["Unterschrift Auftraggeber:"], [""], [null, null, ", den", null, null, "Musterort, den 01.01.2020"]
+]);
+const BETRIEBSSTELLE = mappe([
+  ["Objekt:", "Musterstelle"], ["Monat:", 46000], ["Datum", "Anzahl Einsätze", "Streuen", "Streuen und Räumen"],
+  [46000, 1, null, "x"], [""], ["Unterschrift Auftraggeber:"], [null, ", den", null, null, "Musterort, den", 46000]
 ]);
 const KONDITION = { bereitschaft: 100, satzNormal: 10, satzUeber: 15, satzSonntag: 20, satzFeiertag: 30, satzFahrzeug: 5, satzSalz: 0.5 };
 const standort = { id: "a", nr: "9", name: "Test/Ort", art: "aufmass", gruppe: "", konditionen: [KONDITION] };
@@ -112,9 +116,28 @@ test("Stundenzettel: einzelne Einsätze und zusammengefasste Gruppe", () => {
   assert.equal(gruppe.filter((z) => z[1] === "Arbtskrft./Monteur").length, 1);
 });
 
+test("Betriebsstelle: eine Zeile je Tag, Objekt passt zum Standort", () => {
+  const stelle = { id: "b", name: "Musterstelle, Weg 1", art: "einsatz" };
+  const e = (tag, leistung, id = "b") => ({ standort: id, datum: `2026-12-${tag}`, leistung });
+  const daten = { monat: "2026-12", einsaetze: [e("09", "streuen"), e("02", "raeumen_streuen"), e("09", "raeumen_streuen"), e("05", "streuen", "x")] };
+  const { zeilen } = exportiere("betriebsstelle", BETRIEBSSTELLE, { ...daten, standort: stelle });
+  assert.equal(zeilen[0][1], "Musterstelle");
+  assert.deepEqual(zeilen.slice(3, 5).map((z) => z.slice(0, 4)), [
+    [toExcelDatum("2026-12-02"), 1, "", "x"],
+    [toExcelDatum("2026-12-09"), 2, "x", "x"]
+  ]);
+  assert.equal(zeilen.at(-1)[5], toExcelDatum("2027-01-05"));
+  assert.equal(exportiere("betriebsstelle", BETRIEBSSTELLE, { ...daten, standort: { ...stelle, name: "Andere" } }).zeilen[0][1], "Andere");
+  assert.equal(getVorlagenTyp(stelle), "betriebsstelle");
+  assert.equal(getVorlagenTyp({ ...stelle, objekte: ["A", "B"] }), null);
+});
+
 test("Unpassende Vorlagen werden abgelehnt", () => {
   assert.doesNotThrow(() => pruefeVorlage(XLSX, "aufmass", AUFMASS));
   assert.doesNotThrow(() => pruefeVorlage(XLSX, "stundenzettel", STUNDENZETTEL));
+  assert.doesNotThrow(() => pruefeVorlage(XLSX, "betriebsstelle", BETRIEBSSTELLE));
+  assert.throws(() => pruefeVorlage(XLSX, "betriebsstelle", STUNDENZETTEL), /In der Vorlage fehlt/);
+  assert.throws(() => pruefeVorlage(XLSX, "stundenzettel", BETRIEBSSTELLE), /In der Vorlage fehlt/);
   assert.throws(() => pruefeVorlage(XLSX, "aufmass", STUNDENZETTEL), /In der Vorlage fehlt/);
   assert.throws(() => pruefeVorlage(XLSX, "aufmass", new TextEncoder().encode("keine Excel-Datei")), /keine gültige Excel-Datei/);
 });

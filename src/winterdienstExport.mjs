@@ -1,13 +1,18 @@
 // Füllt die hinterlegten Excel-Vorlagen (Aufmaß, Stundenzettel) mit den Einsätzen
 // eines Monats. Das Blatt wird aus Zeilen der Vorlage neu zusammengesetzt, dadurch
 // bleiben Logo, Rahmen, Spaltenbreiten und Unterschrift erhalten.
-import { STUNDENARTEN, getArbeitsstunden, getKondition, getMinuten, getSaisonStart, getStundenart } from "./winterdienst.mjs";
+import { STUNDENARTEN, getArbeitsstunden, getKondition, getMinuten, getSaisonStart, getStundenart, normalizeObjekte } from "./winterdienst.mjs";
 
 export const VORLAGEN = [
   { typ: "aufmass", label: "Aufmaß" },
-  { typ: "stundenzettel", label: "Stundenzettel" }
+  { typ: "stundenzettel", label: "Stundenzettel" },
+  { typ: "betriebsstelle", label: "Stundenzettel" }
 ];
-export const getVorlagenTyp = (art) => ({ aufmass: "aufmass", umspannwerk: "stundenzettel" })[art] || null;
+export const getVorlagenTyp = (standort) => {
+  // Bei mehreren Adressen wäre nicht erkennbar, wo der Einsatz war.
+  if (standort.art === "einsatz") return normalizeObjekte(standort.objekte).length === 0 ? "betriebsstelle" : null;
+  return { aufmass: "aufmass", umspannwerk: "stundenzettel" }[standort.art] || null;
+};
 
 const BLATT = "xl/worksheets/sheet1.xml";
 const ZEILEN_JE_SEITE = { aufmass: 50, stundenzettel: 33 };
@@ -123,7 +128,13 @@ const setze = (zeilen, vorlage, werte) =>
 // Unterschriftszeilen: Ort bleibt, das Datum wird aktualisiert; auf Wunsch ohne Unterschrift.
 const fuss = (blatt, von, bis, { ausgestellt, unterschrift }) => verbatim(von, bis).map((z) => {
   const werte = {};
+  let vorher = "";
   for (const [spalte, zelle] of blatt.zeilen.get(z.vorlage)?.zellen || []) {
+    // Manche Vorlagen haben das Datum in einer eigenen Zelle neben „Ort, den“.
+    if (/, den\s*$/.test(vorher) && /^\d{5}$/.test(zelle.text)) {
+      werte[spalte] = toExcelDatum(`${ausgestellt.getFullYear()}-${ausgestellt.getMonth() + 1}-${ausgestellt.getDate()}`);
+    }
+    vorher = zelle.text;
     if (/, den \d{1,2}\.\d{1,2}\.\d{4}\s*$/.test(zelle.text)) {
       werte[spalte] = zelle.text.replace(/\d{1,2}\.\d{1,2}\.\d{4}\s*$/, formatDatum(ausgestellt));
     }
@@ -323,10 +334,38 @@ export function planeStundenzettel(blatt, { standort, standorte, monat, einsaetz
 
   const ende = fuss(blatt, unterschriftZeile - 2, blatt.letzte, { ausgestellt, unterschrift });
   ende[0].zusammen = ende.length;
+  return aufSeiten([...setze(verbatim(1, kopf), monatZeile, { C: toExcelDatum(`${monat}-01`) }), ...inhalt, ...ende]);
+}
+
+// Eine Zeile je Tag mit Anzahl der Einsätze.
+export function planeBetriebsstelle(blatt, { standort, monat, einsaetze, ausgestellt, unterschrift }) {
+  const { suche, text } = blatt;
+  const kopf = muss(suche("B", beginntMit("Anzahl Einsätze")), "Anzahl Einsätze");
+  const objekt = muss(suche("A", beginntMit("Objekt")), "Objekt");
+  const monatZeile = muss(suche("A", beginntMit("Monat")), "Monat");
+  const unterschriftZeile = muss(suche("A", beginntMit("Unterschrift"), kopf), "Unterschrift Auftraggeber");
+  if (unterschriftZeile <= kopf + 1) throw fehlt("Zeile mit einem Einsatz");
+
+  const liste = einsaetze.filter((e) => e.standort === standort.id);
+  const inhalt = [...new Set(liste.map((e) => e.datum))].sort().map((datum) => {
+    const tag = liste.filter((e) => e.datum === datum);
+    const kreuz = (leistung) => (tag.some((e) => e.leistung === leistung) ? "x" : null);
+    return { vorlage: kopf + 1, werte: { A: toExcelDatum(datum), B: tag.length, C: kreuz("streuen"), D: kreuz("raeumen_streuen") } };
+  });
+  const ende = fuss(blatt, unterschriftZeile - 1, blatt.letzte, { ausgestellt, unterschrift });
+  ende[0].zusammen = ende.length;
+
+  let anfang = setze(verbatim(1, kopf), monatZeile, { B: toExcelDatum(`${monat}-01`) });
+  // Die Bezeichnung der Vorlage bleibt, solange sie zum Standort passt.
+  const name = text("B", objekt);
+  if (!name || !beginntMit(name)(standort.name)) anfang = setze(anfang, objekt, { B: standort.name });
+  return aufSeiten([...anfang, ...inhalt, ...ende]);
+}
+
+function aufSeiten(zeilen) {
   const plan = [];
   let belegt = 0;
-  const anfang = setze(verbatim(1, kopf), monatZeile, { C: toExcelDatum(`${monat}-01`) });
-  for (const zeile of [...anfang,...inhalt, ...ende]) {
+  for (const zeile of zeilen) {
     const umbruch = belegt + (zeile.zusammen || 1) > ZEILEN_JE_SEITE.stundenzettel;
     if (umbruch) belegt = 0;
     plan.push({ vorlage: zeile.vorlage, werte: zeile.werte, umbruch });
@@ -335,7 +374,7 @@ export function planeStundenzettel(blatt, { standort, standorte, monat, einsaetz
   return plan;
 }
 
-const PLANER = { aufmass: planeAufmass, stundenzettel: planeStundenzettel };
+const PLANER = { aufmass: planeAufmass, stundenzettel: planeStundenzettel, betriebsstelle: planeBetriebsstelle };
 
 // Je nach Auslieferung liegt der ZIP-Teil der Bibliothek direkt oder unter "default".
 const getCfb = (XLSX) => XLSX.CFB || XLSX.default.CFB;
@@ -380,12 +419,13 @@ export function erstelleNachweis(XLSX, typ, vorlage, daten) {
 
 // Probelauf beim Hinterlegen, damit eine unpassende Vorlage sofort auffällt.
 export function pruefeVorlage(XLSX, typ, bytes) {
-  const probe = { id: "p", art: typ === "aufmass" ? "aufmass" : "umspannwerk", konditionen: [{ bereitschaft: 1, satzNormal: 1, satzFahrzeug: 1, satzSalz: 1 }] };
+  const art = { aufmass: "aufmass", stundenzettel: "umspannwerk", betriebsstelle: "einsatz" }[typ];
+  const probe = { id: "p", name: "Probe", art, konditionen: [{ bereitschaft: 1, satzNormal: 1, satzFahrzeug: 1, satzSalz: 1 }] };
   erstelleNachweis(XLSX, typ, bytes, {
     standort: probe,
     standorte: [probe],
     monat: "2026-12",
-    einsaetze: [{ standort: "p", datum: "2026-12-01", stunden: 1, salz: 1 }],
+    einsaetze: [{ standort: "p", datum: "2026-12-01", leistung: "streuen", stunden: 1, salz: 1 }],
     nummer: "1",
     ausgestellt: new Date(),
     unterschrift: true
