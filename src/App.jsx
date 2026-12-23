@@ -30,6 +30,7 @@ import { HSW_UNASSIGNED_POSITIONS, orderHswBillingCategories } from './abrechnun
 import MastBatchForm, { LEUCHTEN_DATA } from './MastBatchForm';
 import { addAufmassMasten, getMastSortKey, matchAufmassMasten, nextMastNumber, normalizeMastLabels, parseMastLabel, syncSharedMast, updateSharedMast } from './mastSync.mjs';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
+import WinterdienstModal from './WinterdienstModal';
 import GlobalTooltip from './GlobalTooltip';
 
 const FileViewer = lazy(() => import('./FileViewer'));
@@ -63,10 +64,11 @@ import {
 } from './offlineCache.mjs';
 import { getSafeBrowserPreviewType } from './fileBrowserPreview.mjs';
 
-// Offline sind nur lesende Rechte aktiv; der Bauzeitenplan wird nicht offline gespeichert.
+// Offline sind nur lesende Rechte aktiv; Bauzeitenplan und Winterdienst werden nicht offline gespeichert.
 const OFFLINE_BLOCKED_PERMISSIONS = new Set([
   ...LEVEL_DEFS.map((def) => def.editKey),
   "bauzeitenplan",
+  "winterdienst",
   "createProject",
   "deleteProject",
   "manageUsers"
@@ -1735,6 +1737,7 @@ export default function App() {
   const [statusReminderEnabled, setStatusReminderEnabled] = useState(true);
   const [settingsChartView, setSettingsChartView] = useState("timeline");
   const [bauzeitenplanOpen, setBauzeitenplanOpen] = useState(false);
+  const [winterdienstOpen, setWinterdienstOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [dismissedNotificationKeys, setDismissedNotificationKeys] = useState({});
   const [notificationDismissalsLoadedFor, setNotificationDismissalsLoadedFor] = useState(null);
@@ -1897,6 +1900,7 @@ export default function App() {
     setOrdersExportTypeFilterOpen(false);
     setOrdersExportStatusFilterOpen(false);
     setBauzeitenplanOpen(false);
+    setWinterdienstOpen(false);
     setNotificationsOpen(false);
     setFileViewer(null);
     setFileFolderPopupOpen(false);
@@ -4506,6 +4510,7 @@ useEffect(() => {
       if (ordersExportPopupOpen) { setOrdersExportPopupOpen(false); return; }
       if (downloadFolderPopupOpen) { setDownloadFolderPopupOpen(false); return; }
       if (bauzeitenplanOpen) { setBauzeitenplanOpen(false); return; }
+      if (winterdienstOpen) { setWinterdienstOpen(false); return; }
       if (notificationsOpen) { setNotificationsOpen(false); return; }
       if (settingsOpen) { setSettingsOpen(false); return; }
       // 1. Priorität: Offene Baustelle schließen, die Suche bleibt erhalten,
@@ -4532,7 +4537,7 @@ useEffect(() => {
   return () => {
     window.removeEventListener("keydown", handleKeyDown);
   };
-}, [search, selectedProject, appDialog, fileViewer, chartDetailOpen, ordersExportPopupOpen, downloadFolderPopupOpen, bauzeitenplanOpen, notificationsOpen, settingsOpen]); // Diese Variablen muss der Hook "beobachten"
+}, [search, selectedProject, appDialog, fileViewer, chartDetailOpen, ordersExportPopupOpen, downloadFolderPopupOpen, bauzeitenplanOpen, winterdienstOpen, notificationsOpen, settingsOpen]); // Diese Variablen muss der Hook "beobachten"
 
 useEffect(() => {
   const map = mapRef.current;
@@ -6697,6 +6702,11 @@ const createProject = async () => {
         {can("bauzeitenplan") && (
         <button onClick={() => setBauzeitenplanOpen(true)} className="jsx-style-e86bd4cf66" >
           Bauzeitenplan
+        </button>
+        )}
+        {can("winterdienst") && (
+        <button onClick={() => setWinterdienstOpen(true)} className="jsx-style-e86bd4cf66" >
+          Winterdienst
         </button>
         )}
         <button onClick={() => {
@@ -9519,6 +9529,14 @@ const createProject = async () => {
           openProject(project);
         }}
         setToast={setToast}
+      />
+
+      <WinterdienstModal
+        open={winterdienstOpen && can("winterdienst")}
+        onClose={() => setWinterdienstOpen(false)}
+        canEdit={can("winterdienst") && can("editWinterdienst")}
+        setToast={setToast}
+        requestConfirmation={requestAppConfirmation}
       />
 
       {settingsOpen && (
