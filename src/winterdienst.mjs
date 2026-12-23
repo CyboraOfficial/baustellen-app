@@ -1,6 +1,8 @@
 // Fachlogik für den Winterdienst: Saison, Monatsstatus und Abrechnung.
 // Enthält bewusst keine echten Preise oder Firmennamen, die liegen in PocketBase.
 
+import { berechneFeiertageLokal } from "./mastZiel.mjs";
+
 export const STATUS_OPTIONEN = [
   { id: "offen", label: "offen" },
   { id: "aufmass", label: "Aufmaß da" },
@@ -14,7 +16,17 @@ export const ARTEN = [
   { id: "einsatz", label: "Preis pro Einsatz" },
   { id: "stationen", label: "Stationen, umgerechnet in Stunden" },
   { id: "umspannwerk", label: "Umspannwerk (Bagger und Salz)" },
-  { id: "gutschrift", label: "Gutschrift (Stunden und Salz)" }
+  { id: "gutschrift", label: "Gutschrift (Stunden und Salz)" },
+  { id: "aufmass", label: "Aufmaß (Stunden nach Wochentag, Fahrzeug, Streugut)" }
+];
+
+// Stundenarten des Aufmaßes in der Reihenfolge der Vorlage.
+export const STUNDENARTEN = [
+  { id: "normal", label: "Normalstunde", preis: "satzNormal" },
+  { id: "ueber", label: "Überstunde", preis: "satzUeber" },
+  { id: "nacht", label: "Nachtstunde", preis: "satzNacht" },
+  { id: "sonntag", label: "Sonntagsstunde", preis: "satzSonntag" },
+  { id: "feiertag", label: "Feiertagsstunde", preis: "satzFeiertag" }
 ];
 
 const LEISTUNG_LABELS = {
@@ -29,7 +41,8 @@ const LEISTUNGEN_JE_ART = {
   einsatz: ["raeumen_streuen", "streuen"],
   stationen: ["raeumen"],
   umspannwerk: ["aussenbereich", "komplett"],
-  gutschrift: ["raeumen_streuen", "streuen"]
+  gutschrift: ["raeumen_streuen", "streuen"],
+  aufmass: ["raeumen_streuen", "streuen"]
 };
 
 // Mengenfelder eines Einsatzes je Abrechnungsart.
@@ -43,7 +56,8 @@ const FELDER_JE_ART = {
   einsatz: [],
   stationen: ["anzahl"],
   umspannwerk: ["stunden", "baggerStunden", "salz"],
-  gutschrift: ["stunden", "salz"]
+  gutschrift: ["stunden", "salz"],
+  aufmass: ["stunden", "salz"]
 };
 
 // Preisfelder je Abrechnungsart; Beträge netto.
@@ -69,6 +83,16 @@ const PREISFELDER = {
   gutschrift: [
     ["satzStunde", "Stundensatz (€)"],
     ["satzSalz", "Salz (€ / Stk.)"]
+  ],
+  aufmass: [
+    ["bereitschaft", "Bereitschaftspauschale (€ / Monat)"],
+    ["satzNormal", "Normalstunde (€)"],
+    ["satzUeber", "Überstunde, Samstag (€)"],
+    ["satzNacht", "Nachtstunde (€)"],
+    ["satzSonntag", "Sonntagsstunde (€)"],
+    ["satzFeiertag", "Feiertagsstunde (€)"],
+    ["satzFahrzeug", "PKW/Kleinbus ohne Fahrer (€ / Std.)"],
+    ["satzSalz", "Streugut (€ / kg)"]
   ]
 };
 
@@ -85,7 +109,7 @@ export const getLeistungen = (art) =>
   (LEISTUNGEN_JE_ART[art] || []).map((id) => ({ id, label: LEISTUNG_LABELS[id] }));
 export const getLeistungLabel = (id) => LEISTUNG_LABELS[id] || id;
 export const getMengenfelder = (art) =>
-  (FELDER_JE_ART[art] || []).map((id) => ({ id, label: MENGENFELDER[id] }));
+  (FELDER_JE_ART[art] || []).map((id) => ({ id, label: art === "aufmass" && id === "salz" ? "Streugut (kg)" : MENGENFELDER[id] }));
 export const getPreisfelder = (art) =>
   (PREISFELDER[art] || []).map(([id, label]) => ({ id, label }));
 export const getStatusLabel = (id) =>
@@ -121,6 +145,33 @@ export const getMonatsende = (monat) => {
 export const istSonntag = (datum) => {
   const [jahr, monat, tag] = String(datum).split("-").map(Number);
   return new Date(jahr, monat - 1, tag).getDay() === 0;
+};
+
+// Vorschlag nach Kalender (Feiertage NRW); im Einsatz lässt sich die Art überschreiben.
+export const getStundenartVorschlag = (datum) => {
+  const [jahr, monat, tag] = String(datum).split("-").map(Number);
+  if (berechneFeiertageLokal(jahr).includes(datum)) return "feiertag";
+  const wochentag = new Date(jahr, monat - 1, tag).getDay();
+  return wochentag === 0 ? "sonntag" : wochentag === 6 ? "ueber" : "normal";
+};
+export const getStundenart = (einsatz) =>
+  (STUNDENARTEN.some((art) => art.id === einsatz.stundenart) ? einsatz.stundenart : getStundenartVorschlag(einsatz.datum));
+
+const ZEIT_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const getMinuten = (zeit) =>
+  (ZEIT_PATTERN.test(zeit) ? Number(zeit.slice(0, 2)) * 60 + Number(zeit.slice(3)) : null);
+// Eingetragene Stunden, sonst aus Beginn und Ende; Ende vor Beginn heißt über Mitternacht.
+export const getArbeitsstunden = (einsatz) => {
+  if (Number(einsatz.stunden) > 0) return Number(einsatz.stunden);
+  const beginn = getMinuten(einsatz.beginn);
+  const ende = getMinuten(einsatz.ende);
+  return beginn === null || ende === null ? 0 : runde(((ende - beginn + 1440) % 1440) / 60);
+};
+// Letztes Jahrespaar der Aufmaß-Nummer ist die Saison, die Zahl davor der Kalendermonat.
+export const getNummerVorschlag = (monat) => {
+  const [jahr, m] = monat.split("-").map(Number);
+  const start = m >= 7 ? jahr : jahr - 1;
+  return `ON${String(m).padStart(2, "0")}/${String(start % 100).padStart(2, "0")}${String((start + 1) % 100).padStart(2, "0")}`;
 };
 
 const parseJson = (value) => {
@@ -174,6 +225,7 @@ export const normalizeStandort = (value) => {
     abrechnungsweg: text("abrechnungsweg"),
     nachweis: text("nachweis"),
     art,
+    gruppe: text("gruppe"),
     objekte: normalizeObjekte(value?.objekte),
     konditionen: normalizeKonditionen(value?.konditionen, art),
     inaktiv: value?.inaktiv === true
@@ -259,7 +311,7 @@ export function berechneMonat(standort, alleEinsaetze, monat) {
       add(erloese, `${label}: Salz`, summe(liste, "salz"), "Stk.", k?.satzSalz);
     }
     if (k?.kostenAussen != null) add(kosten, "Subunternehmer Außenbereich", mit("aussenbereich").length, "Einsatz", k.kostenAussen);
-    if (k?.kostenStunde != null) add(kosten, "Subunternehmer komplettes Umspannwerk", summe(mit("komplett"), "stunden"), "Std.", k.kostenStunde);
+    if (k?.kostenStunde != null) add(kosten, "Subunternehmer komplettes Umspannwerk", mit("komplett").reduce((wert, e) => wert + getArbeitsstunden(e), 0), "Std.", k.kostenStunde);
     if (mit("komplett").length > 0) hinweise.push("Einsätze im Umspannwerk auf der Rechnung extra ausweisen.");
   }
 
@@ -268,8 +320,17 @@ export function berechneMonat(standort, alleEinsaetze, monat) {
     add(erloese, "Salz", summe(einsaetze, "salz"), "Stk.", k?.satzSalz);
   }
 
+  if (standort.art === "aufmass" && einsaetze.length > 0) {
+    add(erloese, "Bereitschaftspauschale", k?.bereitschaft === 0 ? 0 : 1, "Monat", k?.bereitschaft);
+    for (const { id, label, preis } of STUNDENARTEN) {
+      add(erloese, label, summe(einsaetze.filter((e) => getStundenart(e) === id), "stunden"), "Std.", k?.[preis]);
+    }
+    add(erloese, "PKW/Kleinbus ohne Fahrer", summe(einsaetze, "stunden"), "Std.", k?.satzFahrzeug);
+    add(erloese, "Streugut", summe(einsaetze, "salz"), "kg", k?.satzSalz);
+  }
+
   const sonntage = einsaetze.filter((e) => istSonntag(e.datum)).length;
-  if (sonntage > 0) hinweise.push(`${sonntage} ${sonntage === 1 ? "Einsatz" : "Einsätze"} am Sonntag – Zuschläge prüfen.`);
+  if (sonntage > 0 && standort.art !== "aufmass") hinweise.push(`${sonntage} ${sonntage === 1 ? "Einsatz" : "Einsätze"} am Sonntag – Zuschläge prüfen.`);
   const ohnePreis = [...erloese, ...kosten].some((position) => position.betrag === null);
   if (ohnePreis && k) hinweise.push("Für mindestens eine Position ist kein Preis hinterlegt.");
 

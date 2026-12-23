@@ -201,7 +201,8 @@
   white-space: pre-line;
 }
 
-.wd-einsatz-form {
+.wd-einsatz-form,
+.wd-nachweis {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -213,8 +214,18 @@
   border-radius: 8px;
 }
 
-.wd-einsatz-form .wd-feld {
+.wd-einsatz-form .wd-feld,
+.wd-nachweis .wd-feld {
   flex: 0 1 170px;
+}
+
+.wd-einsatz-form .wd-feld-zeit {
+  flex-basis: 110px;
+}
+
+.wd-nachweis .admin-muted {
+  flex: 1 0 100%;
+  margin: 0;
 }
 
 .wd-einsatz-form .wd-feld-objekt {

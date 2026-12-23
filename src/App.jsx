@@ -9451,7 +9451,7 @@ const createProject = async () => {
           </div>,
           document.body
         )}
-        {toastMessages.length > 0 && (
+        {toastMessages.length > 0 && createPortal(
           <div
             className="app-toast-stack"
             aria-live="polite"
@@ -9499,7 +9499,8 @@ const createProject = async () => {
                 </div>
               );
             })}
-          </div>
+          </div>,
+          document.body
         )}
       </main>
 
@@ -9646,6 +9647,7 @@ const createProject = async () => {
             {settingsModalTab === "Winterdienst" && can("winterdienst") && (
               <WinterdienstPanel
                 canEdit={can("editWinterdienst")}
+                canDelete={can("manageUsers") && can("editWinterdienst")}
                 setToast={setToast}
                 requestConfirmation={requestAppConfirmation}
               />

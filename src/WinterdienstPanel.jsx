@@ -5,17 +5,23 @@ import {
   ARTEN,
   PAUSCHALE_MODI,
   STATUS_OPTIONEN,
+  STUNDENARTEN,
   berechneFortschritt,
   berechneMonat,
+  getArbeitsstunden,
   getLeistungen,
   getLeistungLabel,
   getMengenfelder,
+  getMinuten,
   getMonatsende,
+  getNummerVorschlag,
   getPreisfelder,
   getSaisonLabel,
   getSaisonMonate,
   getSaisonStart,
   getStatusLabel,
+  getStundenart,
+  getStundenartVorschlag,
   istGesperrt,
   istSonntag,
   normalizeKonditionen,
@@ -25,11 +31,14 @@ import {
   parseZahl,
   sortStandorte
 } from "./winterdienst.mjs";
+import { VORLAGEN, erstelleNachweis, getDateiname, getVorlagenTyp, pruefeVorlage } from "./winterdienstExport.mjs";
 import "./WinterdienstPanel.css";
 
 const STANDORTE = "winterdienst_standorte";
 const EINSAETZE = "winterdienst_einsaetze";
 const MONATE = "winterdienst_monate";
+const VORLAGEN_COLLECTION = "winterdienst_vorlagen";
+const XLSX_TYP = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const formatZahl = (value) => Number(value || 0).toLocaleString("de-DE", { maximumFractionDigits: 2 });
 const formatEuro = (value) =>
@@ -47,6 +56,7 @@ const heuteIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+const getStundenartLabel = (id) => STUNDENARTEN.find((art) => art.id === id)?.label || id;
 const fehlerText = (error, fallback) => {
   const details = Object.values(error?.response?.data || {}).map((eintrag) => eintrag?.message).filter(Boolean).join(" ");
   if (error?.status === 403 || error?.status === 404) return "Keine Berechtigung oder Eintrag nicht mehr vorhanden.";
@@ -150,6 +160,12 @@ function StandortDialog({ standort, vorhandeneNummern, onSave, onClose }) {
               {ARTEN.map((art) => <option key={art.id} value={art.id}>{art.label}</option>)}
             </select>
           </label>
+          {form.art === "umspannwerk" && (
+            <label className="wd-feld wd-feld-voll">
+              <span>Gruppe auf dem Stundenzettel (leer = eigener Stundenzettel mit einzelnen Einsätzen)</span>
+              <input className="admin-input" maxLength={100} placeholder="z. B. Musterdorf u. Musterstadt" value={form.gruppe} onChange={(e) => set("gruppe", e.target.value)} />
+            </label>
+          )}
           {form.art === "einsatz" && (
             <label className="wd-feld wd-feld-voll">
               <span>Adressen (eine pro Zeile, nur bei mehreren Objekten)</span>
@@ -223,15 +239,31 @@ function StandortDialog({ standort, vorhandeneNummern, onSave, onClose }) {
   );
 }
 
-function EinsatzForm({ standort, monat, onCreate }) {
+function EinsatzForm({ standort, monat, letzter, onCreate }) {
   const leistungen = getLeistungen(standort.art);
   const felder = getMengenfelder(standort.art);
   const objekte = normalizeObjekte(standort.objekte);
   // Übliche Mengen aus der Ablaufbeschreibung, bleiben im Formular änderbar.
   const vorgabe = (leistung) => (standort.art !== "umspannwerk" ? {}
     : leistung === "komplett" ? { baggerStunden: "3,5", salz: "3" } : { baggerStunden: "1", salz: "1" });
-  const leer = (datum, leistung = leistungen[0].id, objekt = "") => ({ datum, leistung, objekt, bemerkung: "", ...vorgabe(leistung) });
-  const [form, setForm] = useState(() => leer(heuteIso().startsWith(monat) ? heuteIso() : `${monat}-01`));
+  const mitZeiten = standort.art === "umspannwerk";
+  const mitStundenart = standort.art === "aufmass";
+  // Mengen und Zeiten wiederholen sich meist, daher vom letzten Einsatz übernehmen.
+  const [form, setForm] = useState(() => {
+    const leistung = letzter?.leistung || leistungen[0].id;
+    return {
+      datum: heuteIso().startsWith(monat) ? heuteIso() : `${monat}-01`,
+      leistung,
+      objekt: "",
+      bemerkung: "",
+      beginn: letzter?.beginn || "",
+      ende: letzter?.ende || "",
+      stundenart: "",
+      ...(letzter && standort.art !== "stationen"
+        ? Object.fromEntries(felder.map(({ id }) => [id, letzter[id] ? zuText(letzter[id]) : ""]))
+        : vorgabe(leistung))
+    };
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (feld, wert) => setForm((prev) => ({ ...prev, [feld]: wert }));
@@ -248,12 +280,22 @@ function EinsatzForm({ standort, monat, onCreate }) {
       if (String(form[feld.id] ?? "").trim() && (zahl === null || zahl < 0)) { setError(`Ungültiger Wert bei „${feld.label}“.`); return; }
       daten[feld.id] = zahl ?? 0;
     }
+    if (mitZeiten) {
+      if (!form.beginn !== !form.ende) { setError("Bitte Beginn und Ende angeben oder beide Felder leer lassen."); return; }
+      if ([form.beginn, form.ende].some((zeit) => zeit && getMinuten(zeit) === null)) { setError("Uhrzeiten bitte im Format HH:MM angeben."); return; }
+      daten.beginn = form.beginn;
+      daten.ende = form.ende;
+    }
+    if (mitStundenart) {
+      if (!daten.stunden && !daten.salz) { setError("Bitte Stunden oder Streugut angeben."); return; }
+      daten.stundenart = form.stundenart;
+    }
     if (standort.art === "stationen" && !daten.anzahl) { setError("Bitte die Anzahl der Stationen angeben."); return; }
     setBusy(true);
     setError("");
     try {
       await onCreate(daten);
-      setForm(leer(form.datum, form.leistung, form.objekt));
+      setForm((prev) => ({ ...prev, bemerkung: "", stundenart: "", ...(standort.art === "stationen" ? { anzahl: "" } : {}) }));
     } catch (saveError) {
       setError(fehlerText(saveError, "Einsatz konnte nicht gespeichert werden."));
     } finally {
@@ -282,6 +324,21 @@ function EinsatzForm({ standort, monat, onCreate }) {
           <span>Leistung</span>
           <select className="admin-input" value={form.leistung} onChange={(e) => setForm((prev) => ({ ...prev, leistung: e.target.value, ...vorgabe(e.target.value) }))}>
             {leistungen.map((leistung) => <option key={leistung.id} value={leistung.id}>{leistung.label}</option>)}
+          </select>
+        </label>
+      )}
+      {mitZeiten && [["beginn", "Beginn"], ["ende", "Ende"]].map(([id, label]) => (
+        <label className="wd-feld wd-feld-zeit" key={id}>
+          <span>{label}</span>
+          <input className="admin-input" type="time" value={form[id]} onChange={(e) => set(id, e.target.value)} />
+        </label>
+      ))}
+      {mitStundenart && (
+        <label className="wd-feld">
+          <span>Stundenart</span>
+          <select className="admin-input" value={form.stundenart} onChange={(e) => set("stundenart", e.target.value)}>
+            <option value="">{form.datum ? `Automatisch: ${getStundenartLabel(getStundenartVorschlag(form.datum))}` : "Automatisch"}</option>
+            {STUNDENARTEN.map((art) => <option key={art.id} value={art.id}>{art.label}</option>)}
           </select>
         </label>
       )}
@@ -343,7 +400,56 @@ function StatusSelect({ status, label, disabled, onChange }) {
   );
 }
 
-function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onStatus, onBemerkung, onCreate, onDelete }) {
+function NachweisExport({ typ, monat, eintrag, vorlage, anzahl, saving, onVorlage, onExport }) {
+  const label = VORLAGEN.find((eintragTyp) => eintragTyp.typ === typ).label;
+  const [nummer, setNummer] = useState(eintrag?.nummer || getNummerVorschlag(monat));
+  const [unterschrift, setUnterschrift] = useState(true);
+  const dateiRef = useRef(null);
+  useEffect(() => { if (eintrag?.nummer) setNummer(eintrag.nummer); }, [eintrag?.nummer]);
+  return (
+    <>
+      <h4 className="admin-section-title">{label} für den Kunden</h4>
+      <div className="wd-nachweis">
+        {typ === "aufmass" && (
+          <label className="wd-feld">
+            <span>Aufmaß-Nr. (Vorschlag prüfen)</span>
+            <input className="admin-input" maxLength={40} value={nummer} onChange={(e) => setNummer(e.target.value)} />
+          </label>
+        )}
+        <label className="wd-check">
+          <input type="checkbox" checked={unterschrift} onChange={(e) => setUnterschrift(e.target.checked)} />
+          <span>Unterschrift aus der Vorlage übernehmen</span>
+        </label>
+        <button
+          type="button"
+          className="admin-button admin-button-primary wd-button"
+          disabled={saving || !vorlage || anzahl === 0 || (typ === "aufmass" && !nummer.trim())}
+          onClick={() => onExport({ nummer: nummer.trim(), unterschrift })}
+        >
+          {label} exportieren
+        </button>
+        <button type="button" className="admin-button admin-button-secondary wd-button" disabled={saving} onClick={() => dateiRef.current?.click()}>
+          {vorlage ? "Vorlage ersetzen" : "Vorlage hinterlegen"}
+        </button>
+        <input
+          ref={dateiRef}
+          type="file"
+          accept=".xlsx"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) onVorlage(file);
+          }}
+        />
+        {!vorlage && <p className="admin-muted">Für den Export einmalig eine ausgefüllte Excel-Datei als Vorlage hinterlegen.</p>}
+        {vorlage && anzahl === 0 && <p className="admin-muted">Ohne Einsätze gibt es nichts zu exportieren.</p>}
+      </div>
+    </>
+  );
+}
+
+function MonatDetail({ standort, monat, eintrag, einsaetze, vorlage, canEdit, saving, onStatus, onBemerkung, onCreate, onDelete, onVorlage, onExport }) {
   const status = eintrag?.status || "offen";
   const gesperrt = istGesperrt(status);
   const [bemerkung, setBemerkung] = useState(eintrag?.bemerkung || "");
@@ -354,6 +460,10 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
   const abrechnung = berechneMonat(standort, einsaetze, monat);
   const felder = getMengenfelder(standort.art);
   const mitAdresse = liste.some((einsatz) => einsatz.objekt);
+  const mitZeiten = standort.art === "umspannwerk";
+  const mitStundenart = standort.art === "aufmass";
+  const nachweisTyp = getVorlagenTyp(standort.art);
+  const letzter = einsaetze.filter((e) => e.standort === standort.id).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
 
   return (
     <div className="wd-detail">
@@ -368,7 +478,7 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
       </dl>
 
       <h4 className="admin-section-title">Einsätze ({liste.length})</h4>
-      {canEdit && !gesperrt && <EinsatzForm key={`${standort.id}-${monat}`} standort={standort} monat={monat} onCreate={onCreate} />}
+      {canEdit && !gesperrt && <EinsatzForm key={`${standort.id}-${monat}`} standort={standort} monat={monat} letzter={letzter} onCreate={onCreate} />}
       {gesperrt && (
         <p className="admin-muted">Status „{getStatusLabel(status)}“: Einsätze sind gesperrt. Zum Ändern zuerst den Status zurücksetzen.</p>
       )}
@@ -383,6 +493,8 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
                 <th scope="col">Datum</th>
                 <th scope="col">Leistung</th>
                 {mitAdresse && <th scope="col">Adresse</th>}
+                {mitZeiten && <><th scope="col">Beginn</th><th scope="col">Ende</th></>}
+                {mitStundenart && <th scope="col">Stundenart</th>}
                 {felder.map((feld) => <th scope="col" key={feld.id}>{feld.label}</th>)}
                 <th scope="col">Bemerkung</th>
                 {canEdit && !gesperrt && <th aria-label="Aktionen"></th>}
@@ -394,7 +506,9 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
                   <td className="wd-nowrap">{formatDatum(einsatz.datum)}{istSonntag(einsatz.datum) && <span className="wd-badge">Sonntag</span>}</td>
                   <td>{getLeistungLabel(einsatz.leistung)}</td>
                   {mitAdresse && <td>{einsatz.objekt || "–"}</td>}
-                  {felder.map((feld) => <td key={feld.id}>{einsatz[feld.id] ? formatZahl(einsatz[feld.id]) : "–"}</td>)}
+                  {mitZeiten && <><td>{einsatz.beginn || "–"}</td><td>{einsatz.ende || "–"}</td></>}
+                  {mitStundenart && <td>{getStundenartLabel(getStundenart(einsatz))}</td>}
+                  {felder.map((feld) => <td key={feld.id}>{formatZahl(feld.id === "stunden" ? getArbeitsstunden(einsatz) : einsatz[feld.id]).replace(/^0$/, "–")}</td>)}
                   <td className="wd-umbruch">{einsatz.bemerkung || "–"}</td>
                   {canEdit && !gesperrt && (
                     <td className="admin-actions-cell">
@@ -421,6 +535,19 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
       <PositionenTabelle titel="Abrechnung an Kunden" positionen={abrechnung.erloese} summe={abrechnung.erloesSumme} />
       <PositionenTabelle titel="Kosten Subunternehmer" positionen={abrechnung.kosten} summe={abrechnung.kostenSumme} />
 
+      {canEdit && nachweisTyp && (
+        <NachweisExport
+          typ={nachweisTyp}
+          monat={monat}
+          eintrag={eintrag}
+          vorlage={vorlage}
+          anzahl={liste.length}
+          saving={saving}
+          onVorlage={(file) => onVorlage(nachweisTyp, file)}
+          onExport={(optionen) => onExport(nachweisTyp, optionen)}
+        />
+      )}
+
       <label className="wd-feld wd-bemerkung">
         <span>Bemerkung zum Monat</span>
         <textarea
@@ -438,7 +565,7 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, canEdit, saving, onS
 }
 
 // Inhalt des Tabs „Winterdienst“ in den Einstellungen.
-export default function WinterdienstPanel({ canEdit, setToast, requestConfirmation }) {
+export default function WinterdienstPanel({ canEdit, canDelete, setToast, requestConfirmation }) {
   const aktuelleSaison = getSaisonStart();
   const [startjahr, setStartjahr] = useState(aktuelleSaison);
   const [daten, setDaten] = useState({ standorte: [], einsaetze: [], monate: [] });
@@ -446,6 +573,7 @@ export default function WinterdienstPanel({ canEdit, setToast, requestConfirmati
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [auswahl, setAuswahl] = useState(null);
+  const [vorlagen, setVorlagen] = useState([]);
   const [dialog, setDialog] = useState(null);
   const [inaktiveZeigen, setInaktiveZeigen] = useState(false);
   const importRef = useRef(null);
@@ -472,6 +600,15 @@ export default function WinterdienstPanel({ canEdit, setToast, requestConfirmati
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [saisonMonate]);
+
+  useEffect(() => {
+    if (!canEdit) { setVorlagen([]); return undefined; }
+    let active = true;
+    pb.collection(VORLAGEN_COLLECTION).getFullList({ requestKey: null })
+      .then((liste) => { if (active) setVorlagen(liste); })
+      .catch((loadError) => console.error("Winterdienst-Vorlagen konnten nicht geladen werden:", loadError));
+    return () => { active = false; };
+  }, [canEdit]);
 
   const alleStandorte = sortStandorte(daten.standorte);
   const standorte = alleStandorte.filter((standort) => inaktiveZeigen || !standort.inaktiv);
@@ -525,6 +662,84 @@ export default function WinterdienstPanel({ canEdit, setToast, requestConfirmati
     } finally {
       setSaving(false);
     }
+  };
+
+  const loescheStandort = async (standort) => {
+    if (!canDelete || saving) return;
+    setSaving(true);
+    try {
+      // Auch Einsätze anderer Saisons zählen, sie werden mitgelöscht.
+      const { totalItems } = await pb.collection(EINSAETZE).getList(1, 1, { filter: pb.filter("standort = {:id}", { id: standort.id }), requestKey: null });
+      const folgen = totalItems === 0
+        ? "Der Monatsstatus aller Saisons wird mitgelöscht."
+        : `Dabei ${totalItems === 1 ? "wird 1 Einsatz" : `werden ${totalItems} Einsätze`} und der Monatsstatus aller Saisons mitgelöscht.`;
+      if (!await requestConfirmation(`„${standort.nr} · ${standort.name}“ endgültig löschen? ${folgen} Das lässt sich nicht rückgängig machen. Wird der Standort nur nicht mehr gebraucht, setze ihn stattdessen auf inaktiv.`, "Standort löschen?")) return;
+      await pb.collection(STANDORTE).delete(standort.id);
+      setAuswahl(null);
+      setDaten((prev) => ({
+        standorte: prev.standorte.filter((s) => s.id !== standort.id),
+        einsaetze: prev.einsaetze.filter((e) => e.standort !== standort.id),
+        monate: prev.monate.filter((m) => m.standort !== standort.id)
+      }));
+      setToast("✅ Standort gelöscht");
+    } catch (deleteError) {
+      setToast(`❌ ${fehlerText(deleteError, "Standort konnte nicht gelöscht werden.")}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const speichereVorlage = async (typ, file) => {
+    if (!canEdit || saving) return;
+    setSaving(true);
+    try {
+      pruefeVorlage(await import("xlsx"), typ, new Uint8Array(await file.arrayBuffer()));
+      const collection = pb.collection(VORLAGEN_COLLECTION);
+      const vorhanden = vorlagen.find((vorlage) => vorlage.typ === typ);
+      const datei = new File([file], file.name, { type: XLSX_TYP });
+      const record = vorhanden ? await collection.update(vorhanden.id, { datei }) : await collection.create({ typ, datei });
+      setVorlagen((prev) => ersetze(prev, record));
+      setToast("✅ Vorlage gespeichert");
+    } catch (uploadError) {
+      const text = uploadError?.status !== undefined ? fehlerText(uploadError, "Vorlage konnte nicht gespeichert werden.") : uploadError.message;
+      setToast(`❌ ${text}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const exportiereNachweis = async (typ, standort, monat, { nummer, unterschrift }) => {
+    const vorlage = vorlagen.find((eintrag) => eintrag.typ === typ);
+    if (!vorlage || saving) return;
+    setSaving(true);
+    try {
+      const token = await pb.files.getToken();
+      const antwort = await fetch(pb.files.getURL(vorlage, vorlage.datei, { token }));
+      if (!antwort.ok) throw new Error("Die Vorlage konnte nicht geladen werden.");
+      const inhalt = erstelleNachweis(await import("xlsx"), typ, new Uint8Array(await antwort.arrayBuffer()), {
+        standort,
+        standorte: daten.standorte,
+        monat,
+        einsaetze: daten.einsaetze.filter((e) => e.datum.startsWith(monat) && (typ === "stundenzettel" || e.standort === standort.id)),
+        nummer,
+        unterschrift,
+        ausgestellt: new Date()
+      });
+      const url = URL.createObjectURL(new Blob([inhalt], { type: XLSX_TYP }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = getDateiname(typ, standort, monat);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setToast(`✅ ${link.download} erstellt`);
+    } catch (exportError) {
+      console.error("Winterdienst-Nachweis fehlgeschlagen:", exportError);
+      setToast(`❌ ${exportError?.status !== undefined ? fehlerText(exportError, "Export fehlgeschlagen.") : exportError.message}`);
+      return;
+    } finally {
+      setSaving(false);
+    }
+    if (typ === "aufmass" && getEintrag(standort.id, monat)?.nummer !== nummer) await speichereMonat(standort.id, monat, { nummer });
   };
 
   const speichereStandort = async (werte) => {
@@ -648,6 +863,11 @@ export default function WinterdienstPanel({ canEdit, setToast, requestConfirmati
                   Standort und Preise bearbeiten
                 </button>
               )}
+              {canDelete && (
+                <button type="button" className="admin-button admin-button-danger wd-button" disabled={saving} onClick={() => loescheStandort(gewaehlt)}>
+                  Standort löschen
+                </button>
+              )}
             </div>
             <MonatDetail
               key={`${gewaehlt.id}-${auswahl.monat}`}
@@ -655,12 +875,15 @@ export default function WinterdienstPanel({ canEdit, setToast, requestConfirmati
               monat={auswahl.monat}
               eintrag={getEintrag(gewaehlt.id, auswahl.monat)}
               einsaetze={daten.einsaetze}
+              vorlage={vorlagen.find((vorlage) => vorlage.typ === getVorlagenTyp(gewaehlt.art))}
               canEdit={canEdit}
               saving={saving}
               onStatus={(status) => speichereMonat(gewaehlt.id, auswahl.monat, { status })}
               onBemerkung={(bemerkung) => speichereMonat(gewaehlt.id, auswahl.monat, { bemerkung })}
               onCreate={erstelleEinsatz}
               onDelete={loescheEinsatz}
+              onVorlage={speichereVorlage}
+              onExport={(typ, optionen) => exportiereNachweis(typ, gewaehlt, auswahl.monat, optionen)}
             />
           </>
         )}
