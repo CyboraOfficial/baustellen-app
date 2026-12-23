@@ -45,10 +45,10 @@ const BETRIEBSSTELLE = mappe([
   [46000, 1, null, "x"], [""], ["Unterschrift Auftraggeber:"], [null, ", den", null, null, "Musterort, den", 46000]
 ]);
 const KONDITION = { bereitschaft: 100, satzNormal: 10, satzUeber: 15, satzSonntag: 20, satzFeiertag: 30, satzFahrzeug: 5, satzSalz: 0.5 };
-const standort = { id: "a", nr: "9", name: "Test/Ort", art: "aufmass", gruppe: "", konditionen: [KONDITION] };
+const standort = { id: "a", nr: "9", name: "Test/Ort", art: "aufmass", konditionen: [KONDITION] };
 const einsaetze = (tage, monat = "2026-12") => tage.map((tag) => ({ standort: "a", datum: `${monat}-${String(tag).padStart(2, "0")}`, stunden: 2, salz: 10 }));
 const exportiere = (typ, vorlage, daten) => {
-  const bytes = erstelleNachweis(XLSX, typ, vorlage, { standorte: [], nummer: "ON12/2627", ausgestellt: new Date(2027, 0, 5), unterschrift: true, ...daten });
+  const bytes = erstelleNachweis(XLSX, typ, vorlage, { nummer: "ON12/2627", ausgestellt: new Date(2027, 0, 5), unterschrift: true, ...daten });
   const sheet = XLSX.read(bytes, { cellFormula: true }).Sheets.Tabelle1;
   return { sheet, zeilen: XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "", blankrows: true }) };
 };
@@ -97,23 +97,21 @@ test("Aufmaß: Fehlender Preis verhindert den Export", () => {
   assert.throws(() => exportiere("aufmass", AUFMASS, { standort: ohne, monat: "2026-12", einsaetze: einsaetze([6]) }), /Sonntagsstunde.*kein Preis/);
 });
 
-test("Stundenzettel: einzelne Einsätze und zusammengefasste Gruppe", () => {
-  const haupt = { id: "h", name: "Haupt", art: "umspannwerk", gruppe: "" };
-  const g1 = { id: "g1", name: "G1", art: "umspannwerk", gruppe: "A <u.> B" };
-  const g2 = { ...g1, id: "g2" };
+test("Stundenzettel: erstes Umspannwerk einzeln, weitere als Block", () => {
+  const uw = { id: "h", name: "Umspannwerke", art: "umspannwerk", objekte: ["Haupt", "A <u.> B", "C"] };
+  const e = (objekt, tag, beginn, ende, baggerStunden, salz) => ({ standort: "h", objekt, datum: `2026-12-${tag}`, beginn, ende, baggerStunden, salz });
   const liste = [
-    { standort: "h", datum: "2026-12-02", beginn: "07:00", ende: "08:30", baggerStunden: 1.5, salz: 3 },
-    { standort: "g1", datum: "2026-12-03", beginn: "07:00", ende: "11:00", baggerStunden: 4, salz: 2 },
-    { standort: "g2", datum: "2026-12-03", beginn: "11:00", ende: "15:00", baggerStunden: 4, salz: 4 }
+    e("A <u.> B", "03", "07:00", "11:00", 4, 2), e("A <u.> B", "03", "11:00", "15:00", 4, 4),
+    e("Haupt", "02", "07:00", "08:30", 1.5, 3), e("Alter Name", "04", "07:00", "08:00", 1, 1),
+    { ...e("Haupt", "05", "07:00", "08:00", 1, 1), standort: "x" }
   ];
-  const daten = { standorte: [haupt, g1, g2], monat: "2026-12", einsaetze: liste };
-  const alle = exportiere("stundenzettel", STUNDENZETTEL, { ...daten, standort: haupt }).zeilen;
-  assert.deepEqual(alle[3].slice(0, 7), [toExcelDatum("2026-12-02"), "Arbtskrft./Monteur", 7 / 24, 8.5 / 24, "", "x", "1,5 Std."]);
-  const titel = alle.findIndex((z) => z[0] === "Umspannwerke");
-  assert.equal(alle[titel][1], "A <u.> B");
-  assert.deepEqual(alle.slice(titel + 1, titel + 4).map((z) => z[6]), ["8 Std.", "8 Std.", "6 SK"]);
-  const gruppe = exportiere("stundenzettel", STUNDENZETTEL, { ...daten, standort: g1 }).zeilen;
-  assert.equal(gruppe.filter((z) => z[1] === "Arbtskrft./Monteur").length, 1);
+  const { zeilen } = exportiere("stundenzettel", STUNDENZETTEL, { monat: "2026-12", standort: uw, einsaetze: liste });
+  assert.deepEqual(zeilen[3].slice(0, 7), [toExcelDatum("2026-12-02"), "Arbtskrft./Monteur", 7 / 24, 8.5 / 24, "", "x", "1,5 Std."]);
+  // Ohne Einsatz kein Block; nicht mehr gelistete Umspannwerke gehen nicht verloren.
+  assert.deepEqual(zeilen.filter((z) => z[0] === "Umspannwerke").map((z) => z[1]), ["A <u.> B", "Alter Name"]);
+  const titel = zeilen.findIndex((z) => z[0] === "Umspannwerke");
+  assert.deepEqual(zeilen.slice(titel + 1, titel + 4).map((z) => z[6]), ["8 Std.", "8 Std.", "6 SK"]);
+  assert.equal(zeilen.filter((z) => z[1] === "Arbtskrft./Monteur").length, 3);
 });
 
 test("Betriebsstelle: eine Zeile je Tag, Objekt passt zum Standort", () => {

@@ -160,15 +160,13 @@ function StandortDialog({ standort, vorhandeneNummern, onSave, onClose }) {
               {ARTEN.map((art) => <option key={art.id} value={art.id}>{art.label}</option>)}
             </select>
           </label>
-          {form.art === "umspannwerk" && (
+          {["einsatz", "umspannwerk"].includes(form.art) && (
             <label className="wd-feld wd-feld-voll">
-              <span>Gruppe auf dem Stundenzettel (leer = eigener Stundenzettel mit einzelnen Einsätzen)</span>
-              <input className="admin-input" maxLength={100} placeholder="z. B. Musterdorf u. Musterstadt" value={form.gruppe} onChange={(e) => set("gruppe", e.target.value)} />
-            </label>
-          )}
-          {form.art === "einsatz" && (
-            <label className="wd-feld wd-feld-voll">
-              <span>Adressen (eine pro Zeile, nur bei mehreren Objekten)</span>
+              <span>
+                {form.art === "umspannwerk"
+                  ? "Umspannwerke (eines pro Zeile; das erste steht auf dem Stundenzettel einzeln, die weiteren als Block darunter)"
+                  : "Adressen (eine pro Zeile, nur bei mehreren Objekten)"}
+              </span>
               <textarea className="admin-input" rows={3} value={form.objekte} onChange={(e) => set("objekte", e.target.value)} />
             </label>
           )}
@@ -239,7 +237,8 @@ function StandortDialog({ standort, vorhandeneNummern, onSave, onClose }) {
   );
 }
 
-function EinsatzForm({ standort, monat, letzter, onCreate }) {
+function EinsatzForm({ standort, monat, bisherige, onCreate }) {
+  const letzter = bisherige[bisherige.length - 1];
   const leistungen = getLeistungen(standort.art);
   const felder = getMengenfelder(standort.art);
   const objekte = normalizeObjekte(standort.objekte);
@@ -249,24 +248,33 @@ function EinsatzForm({ standort, monat, letzter, onCreate }) {
   const mitZeiten = standort.art === "umspannwerk";
   const mitStundenart = standort.art === "aufmass";
   // Mengen und Zeiten wiederholen sich meist, daher vom letzten Einsatz übernehmen.
-  const [form, setForm] = useState(() => {
-    const leistung = letzter?.leistung || leistungen[0].id;
+  const vomLetzten = (einsatz) => {
+    const leistung = einsatz?.leistung || leistungen[0].id;
     return {
-      datum: heuteIso().startsWith(monat) ? heuteIso() : `${monat}-01`,
       leistung,
-      objekt: "",
-      bemerkung: "",
-      beginn: letzter?.beginn || "",
-      ende: letzter?.ende || "",
-      stundenart: "",
-      ...(letzter && standort.art !== "stationen"
-        ? Object.fromEntries(felder.map(({ id }) => [id, letzter[id] ? zuText(letzter[id]) : ""]))
+      beginn: einsatz?.beginn || "",
+      ende: einsatz?.ende || "",
+      ...(einsatz && standort.art !== "stationen"
+        ? Object.fromEntries(felder.map(({ id }) => [id, einsatz[id] ? zuText(einsatz[id]) : ""]))
         : vorgabe(leistung))
     };
-  });
+  };
+  const [form, setForm] = useState(() => ({
+    datum: heuteIso().startsWith(monat) ? heuteIso() : `${monat}-01`,
+    objekt: "",
+    bemerkung: "",
+    stundenart: "",
+    ...vomLetzten(letzter)
+  }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (feld, wert) => setForm((prev) => ({ ...prev, [feld]: wert }));
+  // Jedes Umspannwerk hat eigene übliche Zeiten und Mengen.
+  const setObjekt = (objekt) => setForm((prev) => ({
+    ...prev,
+    objekt,
+    ...(mitZeiten && objekt ? vomLetzten(bisherige.filter((einsatz) => einsatz.objekt === objekt).pop()) : {})
+  }));
   // Stunden zählen beim Umspannwerk nur für das komplette Umspannwerk.
   const sichtbar = felder.filter((feld) => !(standort.art === "umspannwerk" && feld.id === "stunden" && form.leistung !== "komplett"));
 
@@ -312,8 +320,8 @@ function EinsatzForm({ standort, monat, letzter, onCreate }) {
       </label>
       {objekte.length > 0 && (
         <label className="wd-feld wd-feld-objekt">
-          <span>Adresse</span>
-          <select className="admin-input" required value={form.objekt} onChange={(e) => set("objekt", e.target.value)}>
+          <span>{mitZeiten ? "Umspannwerk" : "Adresse"}</span>
+          <select className="admin-input" required value={form.objekt} onChange={(e) => setObjekt(e.target.value)}>
             <option value="">Bitte wählen</option>
             {objekte.map((objekt) => <option key={objekt} value={objekt}>{objekt}</option>)}
           </select>
@@ -463,7 +471,7 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, vorlage, canEdit, sa
   const mitZeiten = standort.art === "umspannwerk";
   const mitStundenart = standort.art === "aufmass";
   const nachweisTyp = getVorlagenTyp(standort);
-  const letzter = einsaetze.filter((e) => e.standort === standort.id).sort((a, b) => a.datum.localeCompare(b.datum)).pop();
+  const bisherige = einsaetze.filter((e) => e.standort === standort.id).sort((a, b) => a.datum.localeCompare(b.datum));
 
   return (
     <div className="wd-detail">
@@ -478,7 +486,7 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, vorlage, canEdit, sa
       </dl>
 
       <h4 className="admin-section-title">Einsätze ({liste.length})</h4>
-      {canEdit && !gesperrt && <EinsatzForm key={`${standort.id}-${monat}`} standort={standort} monat={monat} letzter={letzter} onCreate={onCreate} />}
+      {canEdit && !gesperrt && <EinsatzForm key={`${standort.id}-${monat}`} standort={standort} monat={monat} bisherige={bisherige} onCreate={onCreate} />}
       {gesperrt && (
         <p className="admin-muted">Status „{getStatusLabel(status)}“: Einsätze sind gesperrt. Zum Ändern zuerst den Status zurücksetzen.</p>
       )}
@@ -492,7 +500,7 @@ function MonatDetail({ standort, monat, eintrag, einsaetze, vorlage, canEdit, sa
               <tr>
                 <th scope="col">Datum</th>
                 <th scope="col">Leistung</th>
-                {mitAdresse && <th scope="col">Adresse</th>}
+                {mitAdresse && <th scope="col">{mitZeiten ? "Umspannwerk" : "Adresse"}</th>}
                 {mitZeiten && <><th scope="col">Beginn</th><th scope="col">Ende</th></>}
                 {mitStundenart && <th scope="col">Stundenart</th>}
                 {felder.map((feld) => <th scope="col" key={feld.id}>{feld.label}</th>)}
@@ -718,9 +726,8 @@ export default function WinterdienstPanel({ canEdit, canDelete, setToast, reques
       if (!antwort.ok) throw new Error("Die Vorlage konnte nicht geladen werden.");
       const inhalt = erstelleNachweis(await import("xlsx"), typ, new Uint8Array(await antwort.arrayBuffer()), {
         standort,
-        standorte: daten.standorte,
         monat,
-        einsaetze: daten.einsaetze.filter((e) => e.datum.startsWith(monat) && (typ === "stundenzettel" || e.standort === standort.id)),
+        einsaetze: daten.einsaetze.filter((e) => e.datum.startsWith(monat) && e.standort === standort.id),
         nummer,
         unterschrift,
         ausgestellt: new Date()

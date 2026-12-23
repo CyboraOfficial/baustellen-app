@@ -4,7 +4,7 @@
 // geschützt und nur mit dem Recht "editWinterdienst" abrufbar.
 const VORLAGEN = "winterdienst_vorlagen"
 const NEUE_FELDER = {
-  winterdienst_standorte: ["gruppe"],
+  winterdienst_standorte: [],
   winterdienst_einsaetze: ["beginn", "ende", "stundenart"],
   winterdienst_monate: ["nummer"]
 }
@@ -15,7 +15,6 @@ migrate((app) => {
 
   const standorte = app.findCollectionByNameOrId("winterdienst_standorte")
   standorte.fields.getByName("art").values = [...ARTEN, "aufmass"]
-  standorte.fields.add(new TextField({ "name": "gruppe", "max": 100 }))
   app.save(standorte)
 
   const einsaetze = app.findCollectionByNameOrId("winterdienst_einsaetze")

@@ -225,7 +225,6 @@ export const normalizeStandort = (value) => {
     abrechnungsweg: text("abrechnungsweg"),
     nachweis: text("nachweis"),
     art,
-    gruppe: text("gruppe"),
     objekte: normalizeObjekte(value?.objekte),
     konditionen: normalizeKonditionen(value?.konditionen, art),
     inaktiv: value?.inaktiv === true

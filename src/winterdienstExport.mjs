@@ -268,9 +268,9 @@ export function planeAufmass(blatt, { standort, monat, einsaetze, nummer, ausges
   });
 }
 
-// standorte: alle Umspannwerke. Ohne Gruppe erscheinen Einsätze einzeln mit Datum,
-// Standorte mit Gruppe werden wie in der Vorlage in einem Block zusammengefasst.
-export function planeStundenzettel(blatt, { standort, standorte, monat, einsaetze, ausgestellt, unterschrift }) {
+// Das erste Umspannwerk des Standorts erscheint mit einzelnen Einsätzen, jedes weitere
+// wie in der Vorlage als eigener Block darunter.
+export function planeStundenzettel(blatt, { standort, monat, einsaetze, ausgestellt, unterschrift }) {
   const { suche, text } = blatt;
   const kopf = muss(suche("A", (t) => t === "Datum"), "Datum");
   const monatZeile = muss(suche("A", beginntMit("Monat")), "Monat");
@@ -311,18 +311,19 @@ export function planeStundenzettel(blatt, { standort, standorte, monat, einsaetz
   };
   const leer = () => ({ vorlage: block + 1, werte: { A: null, B: null, C: null, D: null, E: null, F: null, G: null } });
 
-  const umspannwerke = standorte.filter((s) => s.art === "umspannwerk");
-  const einzelne = standort.gruppe ? [] : [standort];
-  const gruppen = [...new Set((standort.gruppe ? [standort] : umspannwerke).map((s) => s.gruppe).filter(Boolean))];
-  const fuer = (ids) => einsaetze.filter((e) => ids.has(e.standort)).sort((a, b) => a.datum.localeCompare(b.datum));
+  const alle = einsaetze.filter((e) => e.standort === standort.id).sort((a, b) => a.datum.localeCompare(b.datum));
+  const [haupt = "", ...weitere] = normalizeObjekte(standort.objekte);
+  const objektVon = (e) => e.objekt || haupt;
+  // Inzwischen umbenannte Umspannwerke behalten ihren Block, damit kein Einsatz fehlt.
+  const bloecke = [...new Set([...weitere, ...alle.map(objektVon)])].filter((objekt) => objekt !== haupt);
 
-  const inhalt = fuer(new Set(einzelne.map((s) => s.id))).flatMap((e) => dreier(zusammenfassen([e])));
+  const inhalt = alle.filter((e) => objektVon(e) === haupt).flatMap((e) => dreier(zusammenfassen([e])));
   if (inhalt.length === 0) inhalt.push(leer(), leer(), leer());
-  for (const gruppe of gruppen) {
-    const liste = fuer(new Set(umspannwerke.filter((s) => s.gruppe === gruppe).map((s) => s.id)));
+  for (const objekt of bloecke) {
+    const liste = alle.filter((e) => objektVon(e) === objekt);
     if (liste.length === 0) continue;
     const titel = muss(suche("A", beginntMit("Umspannwerke"), kopf), "Umspannwerke");
-    inhalt.push({ vorlage: titel, zusammen: 4, werte: { B: gruppe } });
+    inhalt.push({ vorlage: titel, zusammen: 4, werte: { B: objekt } });
     const tage = [...new Set(liste.map((e) => e.datum))];
     for (const tag of tage) {
       const daten = zusammenfassen(liste.filter((e) => e.datum === tag));
@@ -420,12 +421,11 @@ export function erstelleNachweis(XLSX, typ, vorlage, daten) {
 // Probelauf beim Hinterlegen, damit eine unpassende Vorlage sofort auffällt.
 export function pruefeVorlage(XLSX, typ, bytes) {
   const art = { aufmass: "aufmass", stundenzettel: "umspannwerk", betriebsstelle: "einsatz" }[typ];
-  const probe = { id: "p", name: "Probe", art, konditionen: [{ bereitschaft: 1, satzNormal: 1, satzFahrzeug: 1, satzSalz: 1 }] };
+  const probe = { id: "p", name: "Probe", art, objekte: typ === "stundenzettel" ? ["A", "B"] : [], konditionen: [{ bereitschaft: 1, satzNormal: 1, satzFahrzeug: 1, satzSalz: 1 }] };
   erstelleNachweis(XLSX, typ, bytes, {
     standort: probe,
-    standorte: [probe],
     monat: "2026-12",
-    einsaetze: [{ standort: "p", datum: "2026-12-01", leistung: "streuen", stunden: 1, salz: 1 }],
+    einsaetze: ["", "B"].map((objekt) => ({ standort: "p", objekt, datum: "2026-12-01", leistung: "streuen", stunden: 1, salz: 1 })),
     nummer: "1",
     ausgestellt: new Date(),
     unterschrift: true
@@ -434,6 +434,6 @@ export function pruefeVorlage(XLSX, typ, bytes) {
 
 export const getDateiname = (typ, standort, monat) => {
   const [jahr, m] = monat.split("-").map(Number);
-  const name = `${VORLAGEN.find((v) => v.typ === typ).label} Winterdienst ${standort.gruppe || standort.name} ${new Date(jahr, m - 1, 1).toLocaleDateString("de-DE", { month: "long" })} ${jahr}`;
+  const name = `${VORLAGEN.find((v) => v.typ === typ).label} Winterdienst ${standort.name} ${new Date(jahr, m - 1, 1).toLocaleDateString("de-DE", { month: "long" })} ${jahr}`;
   return `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\s+/g, " ").slice(0, 150)}.xlsx`;
 };
