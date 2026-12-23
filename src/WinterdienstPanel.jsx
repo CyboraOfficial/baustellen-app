@@ -164,7 +164,7 @@ function StandortDialog({ standort, vorhandeneNummern, onSave, onClose }) {
             <label className="wd-feld wd-feld-voll">
               <span>
                 {form.art === "umspannwerk"
-                  ? "Umspannwerke (eines pro Zeile; das erste steht auf dem Stundenzettel einzeln, die weiteren als Block darunter)"
+                  ? "Blöcke auf dem Stundenzettel (einer pro Zeile; leer = jeder Einsatz einzeln mit Datum)"
                   : "Adressen (eine pro Zeile, nur bei mehreren Objekten)"}
               </span>
               <textarea className="admin-input" rows={3} value={form.objekte} onChange={(e) => set("objekte", e.target.value)} />
@@ -261,7 +261,7 @@ function EinsatzForm({ standort, monat, bisherige, onCreate }) {
   };
   const [form, setForm] = useState(() => ({
     datum: heuteIso().startsWith(monat) ? heuteIso() : `${monat}-01`,
-    objekt: "",
+    objekt: objekte.length === 1 ? objekte[0] : "",
     bemerkung: "",
     stundenart: "",
     ...vomLetzten(letzter)

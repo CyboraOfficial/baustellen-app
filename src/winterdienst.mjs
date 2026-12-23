@@ -75,10 +75,11 @@ const PREISFELDER = {
     ["kostenStation", "Kosten Subunternehmer (€ / Station)"]
   ],
   umspannwerk: [
-    ["satzBagger", "Mobilbagger (€ / Std.)"],
-    ["satzSalz", "Salz (€ / Stk.)"],
-    ["kostenAussen", "Kosten Außenbereich (€ pauschal)"],
-    ["kostenStunde", "Kosten komplettes Umspannwerk (€ / Std.)"]
+    ["satzStunde", "Kunde: Arbeitskraft (€ / Std.)"],
+    ["satzBagger", "Kunde: Mobilbagger (€ / Std.)"],
+    ["satzSalz", "Kunde: Salz (€ / Stk.)"],
+    ["kostenAussen", "Subunternehmer: Pauschale Außenbereich (€ / Einsatz)"],
+    ["kostenStunde", "Subunternehmer: komplettes Umspannwerk (€ / Std.)"]
   ],
   gutschrift: [
     ["satzStunde", "Stundensatz (€)"],
@@ -306,11 +307,15 @@ export function berechneMonat(standort, alleEinsaetze, monat) {
     for (const leistung of LEISTUNGEN_JE_ART.umspannwerk) {
       const liste = mit(leistung);
       const label = LEISTUNG_LABELS[leistung];
+      // Der Kunde zahlt nach Stunden und Mengen; Pauschalen gelten nur für den Subunternehmer.
+      add(erloese, `${label}: Arbeitskraft`, liste.reduce((wert, e) => wert + getArbeitsstunden(e), 0), "Std.", k?.satzStunde);
       add(erloese, `${label}: Hydr. Mobilbagger`, summe(liste, "baggerStunden"), "Std.", k?.satzBagger);
       add(erloese, `${label}: Salz`, summe(liste, "salz"), "Stk.", k?.satzSalz);
     }
-    if (k?.kostenAussen != null) add(kosten, "Subunternehmer Außenbereich", mit("aussenbereich").length, "Einsatz", k.kostenAussen);
+    if (k?.kostenAussen != null) add(kosten, "Subunternehmer Außenbereich, pauschal", mit("aussenbereich").length, "Einsatz", k.kostenAussen);
     if (k?.kostenStunde != null) add(kosten, "Subunternehmer komplettes Umspannwerk", mit("komplett").reduce((wert, e) => wert + getArbeitsstunden(e), 0), "Std.", k.kostenStunde);
+    const ohneZeit = einsaetze.filter((e) => getArbeitsstunden(e) === 0).length;
+    if (ohneZeit > 0) hinweise.push(`Bei ${ohneZeit} ${ohneZeit === 1 ? "Einsatz" : "Einsätzen"} fehlen Beginn und Ende – die Arbeitskraft wird dafür nicht berechnet.`);
     if (mit("komplett").length > 0) hinweise.push("Einsätze im Umspannwerk auf der Rechnung extra ausweisen.");
   }
 

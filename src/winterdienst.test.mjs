@@ -65,14 +65,16 @@ test("Stationen werden in Stunden umgerechnet", () => {
 });
 
 test("Umspannwerk trennt Außenbereich und komplettes Umspannwerk", () => {
-  const s = standort("umspannwerk", { kostenAussen: 30, kostenStunde: 60 });
+  const s = standort("umspannwerk", { satzStunde: 50, satzBagger: 40, satzSalz: 10, kostenAussen: 30, kostenStunde: 60 });
   const m = berechneMonat(s, [
-    ...einsaetze(1, "aussenbereich", { baggerStunden: 1.25, salz: 1.5 }),
+    ...einsaetze(1, "aussenbereich", { beginn: "07:00", ende: "08:15", baggerStunden: 1.25, salz: 1.5 }),
     ...einsaetze(1, "komplett", { stunden: 3.25, baggerStunden: 3.5, salz: 3 })
   ], "2026-12");
   assert.equal(m.kostenSumme, 225);
-  assert.deepEqual(m.erloese.map((p) => p.menge), [1.25, 1.5, 3.5, 3]);
-  assert.equal(m.vollstaendig, false);
+  assert.deepEqual(m.erloese.map((p) => p.menge), [1.25, 1.25, 1.5, 3.25, 3.5, 3]);
+  assert.equal(m.erloesSumme, 460);
+  assert.equal(m.vollstaendig, true);
+  assert.match(berechneMonat(s, einsaetze(1, "aussenbereich", { salz: 1 }), "2026-12").hinweise.join(), /fehlen Beginn und Ende/);
 });
 
 test("Befristete Preise gelten nicht über das Ende hinaus", () => {

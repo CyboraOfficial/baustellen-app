@@ -97,21 +97,24 @@ test("Aufmaß: Fehlender Preis verhindert den Export", () => {
   assert.throws(() => exportiere("aufmass", AUFMASS, { standort: ohne, monat: "2026-12", einsaetze: einsaetze([6]) }), /Sonntagsstunde.*kein Preis/);
 });
 
-test("Stundenzettel: erstes Umspannwerk einzeln, weitere als Block", () => {
-  const uw = { id: "h", name: "Umspannwerke", art: "umspannwerk", objekte: ["Haupt", "A <u.> B", "C"] };
-  const e = (objekt, tag, beginn, ende, baggerStunden, salz) => ({ standort: "h", objekt, datum: `2026-12-${tag}`, beginn, ende, baggerStunden, salz });
+test("Stundenzettel: Einsätze einzeln oder je Umspannwerk als Block", () => {
+  const e = (standort, objekt, tag, beginn, ende, baggerStunden, salz) => ({ standort, objekt, datum: `2026-12-${tag}`, beginn, ende, baggerStunden, salz });
   const liste = [
-    e("A <u.> B", "03", "07:00", "11:00", 4, 2), e("A <u.> B", "03", "11:00", "15:00", 4, 4),
-    e("Haupt", "02", "07:00", "08:30", 1.5, 3), e("Alter Name", "04", "07:00", "08:00", 1, 1),
-    { ...e("Haupt", "05", "07:00", "08:00", 1, 1), standort: "x" }
+    e("a", "", "02", "07:00", "08:30", 1.5, 3),
+    e("b", "A <u.> B", "03", "07:00", "11:00", 4, 2), e("b", "", "03", "11:00", "15:00", 4, 4), e("b", "Alter Name", "04", "07:00", "08:00", 1, 1)
   ];
-  const { zeilen } = exportiere("stundenzettel", STUNDENZETTEL, { monat: "2026-12", standort: uw, einsaetze: liste });
-  assert.deepEqual(zeilen[3].slice(0, 7), [toExcelDatum("2026-12-02"), "Arbtskrft./Monteur", 7 / 24, 8.5 / 24, "", "x", "1,5 Std."]);
-  // Ohne Einsatz kein Block; nicht mehr gelistete Umspannwerke gehen nicht verloren.
-  assert.deepEqual(zeilen.filter((z) => z[0] === "Umspannwerke").map((z) => z[1]), ["A <u.> B", "Alter Name"]);
-  const titel = zeilen.findIndex((z) => z[0] === "Umspannwerke");
-  assert.deepEqual(zeilen.slice(titel + 1, titel + 4).map((z) => z[6]), ["8 Std.", "8 Std.", "6 SK"]);
-  assert.equal(zeilen.filter((z) => z[1] === "Arbtskrft./Monteur").length, 3);
+  const blatt = (id, objekte) => exportiere("stundenzettel", STUNDENZETTEL, {
+    monat: "2026-12", standort: { id, name: id, art: "umspannwerk", objekte }, einsaetze: liste
+  }).zeilen;
+  const einzeln = blatt("a", []);
+  assert.deepEqual(einzeln[3].slice(0, 7), [toExcelDatum("2026-12-02"), "Arbtskrft./Monteur", 7 / 24, 8.5 / 24, "", "x", "1,5 Std."]);
+  assert.equal(einzeln.filter((z) => z[0] === "Umspannwerke").length, 0);
+  assert.equal(einzeln.filter((z) => z[1] === "Arbtskrft./Monteur").length, 1);
+  // Nicht mehr gelistete Umspannwerke gehen nicht verloren.
+  const block = blatt("b", ["A <u.> B", "C"]);
+  assert.deepEqual(block.filter((z) => z[0] === "Umspannwerke").map((z) => z[1]), ["A <u.> B", "Alter Name"]);
+  const titel = block.findIndex((z) => z[0] === "Umspannwerke");
+  assert.deepEqual(block.slice(titel + 1, titel + 4).map((z) => [z[0], z[6]]), [["", "8 Std."], ["", "8 Std."], ["", "6 SK"]]);
 });
 
 test("Betriebsstelle: eine Zeile je Tag, Objekt passt zum Standort", () => {

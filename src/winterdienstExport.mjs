@@ -268,8 +268,8 @@ export function planeAufmass(blatt, { standort, monat, einsaetze, nummer, ausges
   });
 }
 
-// Das erste Umspannwerk des Standorts erscheint mit einzelnen Einsätzen, jedes weitere
-// wie in der Vorlage als eigener Block darunter.
+// Einsätze stehen einzeln mit Datum. Nennt der Standort Umspannwerke, bekommt stattdessen
+// jedes wie in der Vorlage einen eigenen Block.
 export function planeStundenzettel(blatt, { standort, monat, einsaetze, ausgestellt, unterschrift }) {
   const { suche, text } = blatt;
   const kopf = muss(suche("A", (t) => t === "Datum"), "Datum");
@@ -312,12 +312,12 @@ export function planeStundenzettel(blatt, { standort, monat, einsaetze, ausgeste
   const leer = () => ({ vorlage: block + 1, werte: { A: null, B: null, C: null, D: null, E: null, F: null, G: null } });
 
   const alle = einsaetze.filter((e) => e.standort === standort.id).sort((a, b) => a.datum.localeCompare(b.datum));
-  const [haupt = "", ...weitere] = normalizeObjekte(standort.objekte);
-  const objektVon = (e) => e.objekt || haupt;
+  const objekte = normalizeObjekte(standort.objekte);
+  const objektVon = (e) => (objekte.length ? e.objekt || objekte[0] : "");
   // Inzwischen umbenannte Umspannwerke behalten ihren Block, damit kein Einsatz fehlt.
-  const bloecke = [...new Set([...weitere, ...alle.map(objektVon)])].filter((objekt) => objekt !== haupt);
+  const bloecke = [...new Set([...objekte, ...alle.map(objektVon)])].filter(Boolean);
 
-  const inhalt = alle.filter((e) => objektVon(e) === haupt).flatMap((e) => dreier(zusammenfassen([e])));
+  const inhalt = alle.filter((e) => !objektVon(e)).flatMap((e) => dreier(zusammenfassen([e])));
   if (inhalt.length === 0) inhalt.push(leer(), leer(), leer());
   for (const objekt of bloecke) {
     const liste = alle.filter((e) => objektVon(e) === objekt);
@@ -421,11 +421,11 @@ export function erstelleNachweis(XLSX, typ, vorlage, daten) {
 // Probelauf beim Hinterlegen, damit eine unpassende Vorlage sofort auffällt.
 export function pruefeVorlage(XLSX, typ, bytes) {
   const art = { aufmass: "aufmass", stundenzettel: "umspannwerk", betriebsstelle: "einsatz" }[typ];
-  const probe = { id: "p", name: "Probe", art, objekte: typ === "stundenzettel" ? ["A", "B"] : [], konditionen: [{ bereitschaft: 1, satzNormal: 1, satzFahrzeug: 1, satzSalz: 1 }] };
+  const probe = { id: "p", name: "Probe", art, objekte: typ === "stundenzettel" ? ["A"] : [], konditionen: [{ bereitschaft: 1, satzNormal: 1, satzFahrzeug: 1, satzSalz: 1 }] };
   erstelleNachweis(XLSX, typ, bytes, {
     standort: probe,
     monat: "2026-12",
-    einsaetze: ["", "B"].map((objekt) => ({ standort: "p", objekt, datum: "2026-12-01", leistung: "streuen", stunden: 1, salz: 1 })),
+    einsaetze: [{ standort: "p", datum: "2026-12-01", leistung: "streuen", stunden: 1, salz: 1 }],
     nummer: "1",
     ausgestellt: new Date(),
     unterschrift: true
