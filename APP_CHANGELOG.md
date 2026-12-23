@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+## 1.6.7
+
 - Winterdienst: Neuer Tab in den Einstellungen mit allen Standorten und Status je Monat (November bis April), Einsätzen, automatischer Abrechnung nach hinterlegten Preisen und Excel-Export. Der Zugriff wird unter „Admin“ je Rolle freigeschaltet; anfangs sehen ihn nur Admins.
 - Winterdienst: Aufmaß und Stundenzettel (Umspannwerke und Betriebsstellen) lassen sich je Monat fertig ausgefüllt als Excel-Datei exportieren. Grundlage ist die eigene, einmal hinterlegte Excel-Vorlage. Samstage, Sonntage und Feiertage werden beim Aufmaß automatisch der passenden Stundenart zugeordnet.
 - Winterdienst: Admins können Standorte löschen.
