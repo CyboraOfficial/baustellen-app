@@ -2,6 +2,20 @@
 
 ## Unveröffentlicht
 
+- Winterdienst: Neuer Tab in den Einstellungen mit allen Standorten und Status je Monat (November bis April), Einsätzen, automatischer Abrechnung nach hinterlegten Preisen und Excel-Export. Der Zugriff wird unter „Admin“ je Rolle freigeschaltet; anfangs sehen ihn nur Admins.
+- Winterdienst: Aufmaß und Stundenzettel (Umspannwerke und Betriebsstellen) lassen sich je Monat fertig ausgefüllt als Excel-Datei exportieren. Grundlage ist die eigene, einmal hinterlegte Excel-Vorlage. Samstage, Sonntage und Feiertage werden beim Aufmaß automatisch der passenden Stundenart zugeordnet.
+- Winterdienst: Admins können Standorte löschen.
+- Winterdienst: Umspannwerke lassen sich auf dem Stundenzettel zu einem Block zusammenfassen; dem Kunden wird auch die Arbeitskraft nach Stunden berechnet.
+- Meldungen erscheinen jetzt vor dem Einstellungsfenster und werden nicht mehr verdeckt.
+
+## 1.6.6
+
+- Protokoll: Zeigt jetzt genau, was geändert wurde (z. B. „Mast 3 · Aktion: Montage ➔ Tausch“). Änderungen eines Nutzers innerhalb kurzer Zeit werden zu einem Eintrag zusammengefasst, Details lassen sich aufklappen. Werte werden vollständig und ungekürzt gespeichert. Bestehende Protokolle werden dabei automatisch zusammengefasst, ohne Vorgänge zu löschen. Das Protokoll darf jetzt bis zu 20 MB groß werden statt 1 MB.
+- Protokoll: Einträge können nachträglich nicht mehr gelöscht oder verändert werden; Name und Uhrzeit setzt der Server. Arbeiten mehrere Personen gleichzeitig an einer Baustelle, geht kein Eintrag mehr verloren. Neue Baustellen beginnen mit dem Eintrag „Baustelle angelegt“.
+- Protokoll: Der .txt-Export funktioniert wieder. In der Desktop-App wird die Datei im eingestellten Standard-Downloadordner gespeichert, und der Speicherort wird angezeigt.
+
+## 1.6.5
+
 - Suche: ESC schließt eine über die Suche geöffnete Baustelle zuerst und behält den Suchbegriff; erst das nächste ESC leert die Suche.
 - ESC schließt jetzt auch Einstellungen, Bauzeitenplan, Benachrichtigungen und die Popups der Nachkalkulation. Offene Unterfenster und Dropdowns werden dabei zuerst geschlossen.
 - Aufmaß: „Kabel verlegen Mast“ wird nur noch automatisch vorbelegt, wenn auch Kabel im Graben verlegt wird.

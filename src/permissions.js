@@ -79,7 +79,8 @@ export const LEVEL_DEFS = [
   { tab: "Masten", label: "Reiter Masten", viewKey: "tabMasten", editKey: "editMasten" },
   { tab: "Aufmaß", label: "Reiter Aufmaß", viewKey: "tabAufmass", editKey: "editAufmass" },
   { tab: "Abrechnung", label: "Reiter Abrechnung", viewKey: "tabAbrechnung", editKey: "editAbrechnung" },
-  { tab: "Bauzeitenplan", label: "Bauzeitenplan", viewKey: "bauzeitenplan", editKey: "editBauzeitenplan" }
+  { tab: "Bauzeitenplan", label: "Bauzeitenplan", viewKey: "bauzeitenplan", editKey: "editBauzeitenplan" },
+  { tab: "Winterdienst", label: "Winterdienst (inkl. Preise)", viewKey: "winterdienst", editKey: "editWinterdienst" }
 ];
 
 // Einfache Ja/Nein-Berechtigungen.

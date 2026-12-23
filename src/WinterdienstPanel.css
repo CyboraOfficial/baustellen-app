@@ -1,0 +1,385 @@
+/* Winterdienst – Tab in den dunklen Einstellungen */
+
+.winterdienst {
+  margin-top: 12px;
+  color: var(--ui-color-slate-200);
+}
+
+.winterdienst,
+.winterdienst *,
+.wd-dialog,
+.wd-dialog * {
+  box-sizing: border-box;
+}
+
+.winterdienst .admin-input,
+.wd-dialog .admin-input {
+  width: 100%;
+  margin: 0;
+  font-size: var(--ui-font-size-md);
+  color-scheme: dark;
+}
+
+.winterdienst .wd-button,
+.wd-dialog .wd-button {
+  margin: 0;
+  font-size: var(--ui-font-size-md);
+}
+
+.winterdienst,
+.wd-dialog {
+  color-scheme: dark;
+}
+
+.wd-kopf,
+.wd-aktionen,
+.wd-detail-kopf,
+.wd-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wd-kopf {
+  justify-content: space-between;
+}
+
+.wd-titel {
+  margin: 0;
+  color: var(--ui-color-slate-100);
+  font-size: var(--ui-font-size-lg);
+}
+
+.wd-inhalt {
+  margin-top: 12px;
+}
+
+.wd-saison {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-color-slate-400);
+  font-size: var(--ui-font-size-sm);
+}
+
+.winterdienst .wd-saison .admin-input {
+  width: auto;
+}
+
+/* Übersicht */
+.wd-matrix {
+  min-width: 1180px;
+}
+
+.wd-matrix th[scope="row"] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 290px;
+  min-width: 200px;
+  background: var(--ui-color-slate-800);
+  white-space: normal;
+}
+
+.wd-matrix td {
+  min-width: 130px;
+  vertical-align: top;
+}
+
+.wd-matrix tfoot th,
+.wd-matrix tfoot td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.wd-standort-name,
+.wd-standort-info {
+  display: block;
+}
+
+.wd-standort-name {
+  color: var(--ui-color-slate-100);
+}
+
+.wd-standort-info {
+  margin-top: 2px;
+  color: var(--ui-color-slate-400);
+  font-weight: 400;
+}
+
+.wd-inaktiv {
+  opacity: 0.6;
+}
+
+.wd-fortschritt,
+.wd-nowrap {
+  white-space: nowrap;
+}
+
+.wd-umbruch {
+  overflow-wrap: anywhere;
+}
+
+.winterdienst .wd-status {
+  padding: 4px 6px;
+  border-left-width: 4px;
+  font-size: var(--ui-font-size-sm);
+}
+
+.winterdienst .wd-status-offen { border-left-color: var(--ui-color-red-400); }
+.winterdienst .wd-status-aufmass { border-left-color: var(--ui-color-amber-600); }
+.winterdienst .wd-status-nachweis { border-left-color: var(--ui-color-amber-400); }
+.winterdienst .wd-status-rechnung { border-left-color: var(--ui-color-sky-400); }
+.winterdienst .wd-status-erledigt { border-left-color: var(--ui-color-green-500); }
+.winterdienst .wd-status-kein_einsatz { border-left-color: var(--ui-color-slate-500); }
+
+.winterdienst .wd-zelle-button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 32px;
+  margin: 4px 0 0;
+  padding: 4px 6px;
+  color: var(--ui-color-slate-300);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: var(--ui-font-size-sm);
+  font-weight: 400;
+  text-align: left;
+}
+
+.winterdienst .wd-zelle-button:hover {
+  background: var(--ui-color-slate-700);
+  border-color: var(--ui-color-slate-600);
+}
+
+.winterdienst .wd-zelle-button:focus-visible {
+  outline: 2px solid var(--ui-color-sky-400);
+  outline-offset: 2px;
+}
+
+.wd-fuss {
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: var(--ui-font-size-sm);
+}
+
+/* Monatsansicht */
+.wd-detail-titel {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--ui-color-slate-100);
+  font-size: var(--ui-font-size-base);
+}
+
+.wd-info {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 2fr 220px;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.wd-info > div {
+  padding: 8px 10px;
+  background: var(--ui-color-slate-800);
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 8px;
+}
+
+.wd-info dt {
+  margin-bottom: 4px;
+  color: var(--ui-color-slate-400);
+  font-size: var(--ui-font-size-sm);
+}
+
+.wd-info dd {
+  margin: 0;
+  font-size: var(--ui-font-size-md);
+  white-space: pre-line;
+}
+
+.wd-einsatz-form,
+.wd-nachweis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px;
+  background: var(--ui-color-slate-800);
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 8px;
+}
+
+.wd-einsatz-form .wd-feld,
+.wd-nachweis .wd-feld {
+  flex: 0 1 170px;
+}
+
+.wd-einsatz-form .wd-feld-zeit {
+  flex-basis: 110px;
+}
+
+.wd-nachweis .admin-muted {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.wd-einsatz-form .wd-feld-objekt {
+  flex: 1 1 240px;
+}
+
+.wd-form-fehler {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.wd-feld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ui-color-slate-400);
+  font-size: var(--ui-font-size-sm);
+}
+
+.wd-bemerkung {
+  max-width: 700px;
+  margin-top: 16px;
+}
+
+.wd-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  color: var(--ui-color-92400e);
+  background: var(--ui-color-fef3c7);
+  border-radius: 999px;
+  font-size: var(--ui-font-size-xs);
+  font-weight: 700;
+}
+
+.wd-hinweis {
+  margin-top: 8px;
+  padding: 8px 10px;
+  color: var(--ui-color-fef3c7);
+  background: var(--ui-color-rgb-3ba9771c);
+  border: 1px solid var(--ui-color-92400e);
+  border-radius: 7px;
+  font-size: var(--ui-font-size-md);
+}
+
+.wd-positionen th:not(:first-child),
+.wd-positionen td:not(:first-child),
+.wd-summe td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wd-summe td {
+  font-weight: 700;
+}
+
+/* Standort-Dialog */
+.admin-security-dialog.wd-dialog {
+  width: min(820px, 100%);
+}
+
+.wd-form {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.wd-form .wd-feld-breit {
+  grid-column: span 3;
+}
+
+.wd-form > .wd-feld:first-child {
+  grid-column: span 1;
+}
+
+.wd-form > .wd-feld:first-child + .wd-feld-breit {
+  grid-column: span 5;
+}
+
+.wd-form .wd-feld-voll {
+  grid-column: 1 / -1;
+}
+
+.wd-preisstand {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin: 0 0 10px;
+  padding: 10px;
+  border: 1px solid var(--ui-color-slate-700);
+  border-radius: 8px;
+}
+
+.wd-preisstand legend {
+  padding: 0 6px;
+  color: var(--ui-color-slate-300);
+  font-size: var(--ui-font-size-sm);
+}
+
+.wd-preisstand-entfernen {
+  justify-self: end;
+  grid-column: 1 / -1;
+}
+
+.wd-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  color: var(--ui-color-slate-300);
+  font-size: var(--ui-font-size-sm);
+}
+
+.wd-check input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--ui-color-sky-600);
+}
+
+@media (max-width: 1100px) {
+  .wd-info {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .wd-info,
+  .wd-preisstand {
+    grid-template-columns: 1fr;
+  }
+
+  .wd-form .wd-feld,
+  .wd-form > .wd-feld:first-child,
+  .wd-form > .wd-feld:first-child + .wd-feld-breit {
+    grid-column: 1 / -1;
+  }
+
+  .wd-preisstand .wd-feld {
+    grid-column: auto;
+  }
+
+  .wd-einsatz-form .wd-feld,
+  .wd-einsatz-form .wd-feld-objekt {
+    flex: 1 1 100%;
+  }
+
+  .wd-matrix th[scope="row"] {
+    width: 160px;
+    min-width: 160px;
+  }
+}

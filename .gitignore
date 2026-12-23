@@ -24,3 +24,6 @@ pb_migrations/1777305815_updated_projects.js
 pb_migrations/1777309466_updated_projects.js
 pb_migrations/1777316767_updated_projects.js
 pb_migrations/1777316961_updated_projects.js
+
+# Winterdienst-Preise und Firmennamen: Repository ist öffentlich, Import nur in der App
+winterdienst-stammdaten.json
