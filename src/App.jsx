@@ -30,6 +30,7 @@ import { HSW_UNASSIGNED_POSITIONS, orderHswBillingCategories } from './abrechnun
 import MastBatchForm, { LEUCHTEN_DATA } from './MastBatchForm';
 import { addAufmassMasten, getMastSortKey, matchAufmassMasten, nextMastNumber, normalizeMastLabels, parseMastLabel, syncSharedMast, updateSharedMast } from './mastSync.mjs';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
+import WinterdienstPanel from './WinterdienstPanel';
 import GlobalTooltip from './GlobalTooltip';
 
 const FileViewer = lazy(() => import('./FileViewer'));
@@ -63,10 +64,11 @@ import {
 } from './offlineCache.mjs';
 import { getSafeBrowserPreviewType } from './fileBrowserPreview.mjs';
 
-// Offline sind nur lesende Rechte aktiv; der Bauzeitenplan wird nicht offline gespeichert.
+// Offline sind nur lesende Rechte aktiv; Bauzeitenplan und Winterdienst werden nicht offline gespeichert.
 const OFFLINE_BLOCKED_PERMISSIONS = new Set([
   ...LEVEL_DEFS.map((def) => def.editKey),
   "bauzeitenplan",
+  "winterdienst",
   "createProject",
   "deleteProject",
   "manageUsers"
@@ -9449,7 +9451,7 @@ const createProject = async () => {
           </div>,
           document.body
         )}
-        {toastMessages.length > 0 && (
+        {toastMessages.length > 0 && createPortal(
           <div
             className="app-toast-stack"
             aria-live="polite"
@@ -9497,7 +9499,8 @@ const createProject = async () => {
                 </div>
               );
             })}
-          </div>
+          </div>,
+          document.body
         )}
       </main>
 
@@ -9622,8 +9625,9 @@ const createProject = async () => {
             </div>
 
             <div role="tablist" aria-label="Einstellungen" className="jsx-style-da7f997872" >
-              {["Nachkalkulation", "Einstellungen", "Admin"].filter((tab) => (
+              {["Nachkalkulation", "Winterdienst", "Einstellungen", "Admin"].filter((tab) => (
                 tab === "Nachkalkulation" ? can("nachkalkulation")
+                  : tab === "Winterdienst" ? can("winterdienst")
                   : tab === "Admin" ? can("manageUsers") || can("editBauzeitenplan")
                     : true
               )).map((tab) => (
@@ -9639,6 +9643,15 @@ const createProject = async () => {
                 </button>
               ))}
             </div>
+
+            {settingsModalTab === "Winterdienst" && can("winterdienst") && (
+              <WinterdienstPanel
+                canEdit={can("editWinterdienst")}
+                canDelete={can("manageUsers") && can("editWinterdienst")}
+                setToast={setToast}
+                requestConfirmation={requestAppConfirmation}
+              />
+            )}
 
             {settingsModalTab === "Einstellungen" && (
               <div>

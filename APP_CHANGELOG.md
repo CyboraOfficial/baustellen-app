@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+- Winterdienst: Neuer Tab in den Einstellungen mit allen Standorten und Status je Monat (November bis April), Einsätzen, automatischer Abrechnung nach hinterlegten Preisen und Excel-Export. Der Zugriff wird unter „Admin“ je Rolle freigeschaltet; anfangs sehen ihn nur Admins.
+- Winterdienst: Aufmaß und Stundenzettel (Umspannwerke und Betriebsstellen) lassen sich je Monat fertig ausgefüllt als Excel-Datei exportieren. Grundlage ist die eigene, einmal hinterlegte Excel-Vorlage. Samstage, Sonntage und Feiertage werden beim Aufmaß automatisch der passenden Stundenart zugeordnet.
+- Winterdienst: Admins können Standorte löschen.
+- Winterdienst: Umspannwerke lassen sich auf dem Stundenzettel zu einem Block zusammenfassen; dem Kunden wird auch die Arbeitskraft nach Stunden berechnet.
+- Meldungen erscheinen jetzt vor dem Einstellungsfenster und werden nicht mehr verdeckt.
+
 ## 1.6.6
 
 - Protokoll: Zeigt jetzt genau, was geändert wurde (z. B. „Mast 3 · Aktion: Montage ➔ Tausch“). Änderungen eines Nutzers innerhalb kurzer Zeit werden zu einem Eintrag zusammengefasst, Details lassen sich aufklappen. Werte werden vollständig und ungekürzt gespeichert. Bestehende Protokolle werden dabei automatisch zusammengefasst, ohne Vorgänge zu löschen. Das Protokoll darf jetzt bis zu 20 MB groß werden statt 1 MB.
